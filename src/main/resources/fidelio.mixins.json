@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.fidelio.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["ClientConnectionAccessor", "LoginHandlerAccessor"],
+  "injectors": { "defaultRequire": 1 }
+}

@@ -5,6 +5,7 @@
   "name": "Fidelio",
   "description": "Gameplay recording and replay.",
   "environment": "client",
+  "mixins": ["fidelio.mixins.json"],
   "entrypoints": { "client": ["dev.fidelio.FidelioClient"] },
   "depends": {
     "fabricloader": ">=0.19.5",

@@ -5,3 +5,7 @@ Not done yet: capturing gameplay, playback, video export, UI.
 
 Build: push these files to a GitHub repository, open Actions, run "Build Fidelio"
 and download the fidelio-jar artifact.
+
+## 0.2.0
+Records automatically when you join a multiplayer server. F8 stops and saves; leaving also saves.
+Singleplayer, pause, playback, export and UI are not done yet.
