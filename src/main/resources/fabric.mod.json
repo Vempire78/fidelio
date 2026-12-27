@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "fidelio",
+  "version": "${version}",
+  "name": "Fidelio",
+  "description": "Gameplay recording and replay.",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.fidelio.FidelioClient"] },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "1.21.5",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
