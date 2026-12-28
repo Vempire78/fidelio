@@ -61,6 +61,22 @@ public final class StorageTest {
         now.set(6_000_000_000L);
         check(clock.elapsedMillis() == 2000, "pause excluded");
 
+        RecordingInfo good = library.list().stream()
+                .filter(r -> r.file().equals(saved.toAbsolutePath())).findFirst().orElseThrow();
+        Path copy = library.export(good, dir.resolve("exports"));
+        Path second = library.export(good, dir.resolve("exports"));
+        check(!copy.equals(second) && Files.size(copy) == Files.size(saved), "export never overwrites");
+        for (String badName : new String[]{"../x", ".hidden", "", "cut"}) {
+            try {
+                library.rename(good, badName);
+                throw new AssertionError("accepted " + badName);
+            } catch (IOException expected) {
+                System.out.println("PASS rejected name");
+            }
+        }
+        Path renamed = library.rename(good, "My fight 1");
+        check(Files.exists(renamed) && !Files.exists(saved), "rename");
+
         int before = library.list().size();
         library.delete(library.list().get(0));
         check(library.list().size() == before - 1, "delete");

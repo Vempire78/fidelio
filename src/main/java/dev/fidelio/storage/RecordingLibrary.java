@@ -5,6 +5,7 @@ import java.io.RandomAccessFile;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -68,6 +69,45 @@ public final class RecordingLibrary {
         } catch (IOException e) {
             return new RecordingInfo(file, RecordingInfo.Status.CORRUPTED, 0, 0, size, "");
         }
+    }
+
+    /** Renames a recording inside the library. Never overwrites another one. */
+    public synchronized Path rename(RecordingInfo info, String newName) throws IOException {
+        Path file = owned(info);
+        String name = newName.strip();
+        if (!name.matches("[\\p{L}\\p{N} _.-]{1,64}") || name.startsWith(".")) {
+            throw new IOException("Use letters, numbers, spaces, - _ or .");
+        }
+        if (exists(name)) throw new IOException("That name is already used");
+        String extension = file.getFileName().toString().endsWith(RecordingFormat.PARTIAL)
+                ? RecordingFormat.PARTIAL : RecordingFormat.EXTENSION;
+        return Files.move(file, directory.resolve(name + extension));
+    }
+
+    /** Copies the recording file (not a video) to another folder without overwriting. */
+    public Path export(RecordingInfo info, Path folder) throws IOException {
+        Path file = owned(info);
+        Files.createDirectories(folder);
+        String full = file.getFileName().toString();
+        int dot = full.lastIndexOf(RecordingFormat.EXTENSION);
+        String base = full.substring(0, dot);
+        String extension = full.substring(dot);
+        Path target = folder.resolve(full);
+        for (int i = 2; Files.exists(target); i++) target = folder.resolve(base + "_" + i + extension);
+        Path temporary = Files.createTempFile(folder, "export", ".tmp");
+        try {
+            Files.copy(file, temporary, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temporary, target);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+        return target;
+    }
+
+    private Path owned(RecordingInfo info) throws IOException {
+        Path file = info.file().toAbsolutePath().normalize();
+        if (!directory.equals(file.getParent())) throw new IOException("Not inside the recordings folder");
+        return file;
     }
 
     /** The UI must ask for confirmation before calling this. */

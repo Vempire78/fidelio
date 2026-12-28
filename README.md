@@ -9,3 +9,7 @@ and download the fidelio-jar artifact.
 ## 0.2.0
 Records automatically when you join a multiplayer server. F8 stops and saves; leaving also saves.
 Singleplayer, pause, playback, export and UI are not done yet.
+
+## 0.3.0
+Title screen button opens the recordings manager: search, sort, rename, export a copy
+of the recording file, delete. Playback and MP4 video export are not done yet.

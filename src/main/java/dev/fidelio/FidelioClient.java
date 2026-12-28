@@ -5,6 +5,7 @@ import dev.fidelio.capture.Recorder;
 import dev.fidelio.mixin.ClientConnectionAccessor;
 import dev.fidelio.mixin.LoginHandlerAccessor;
 import dev.fidelio.storage.RecordingLibrary;
+import dev.fidelio.ui.TitleButton;
 import io.netty.channel.Channel;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -39,6 +40,7 @@ public final class FidelioClient implements ClientModInitializer {
                     FabricLoader.getInstance().getGameDir().resolve("fidelio/recordings"));
             LOG.info("Fidelio ready, {} recording file(s) found", library.list().size());
             recorder = new Recorder(library);
+            TitleButton.register(library);
         } catch (IOException e) {
             LOG.error("Could not open the recordings folder", e);
             return;
