@@ -6,6 +6,7 @@ import dev.fidelio.config.FidelioConfig;
 import dev.fidelio.mixin.ClientConnectionAccessor;
 import dev.fidelio.mixin.LoginHandlerAccessor;
 import dev.fidelio.storage.RecordingLibrary;
+import dev.fidelio.ui.PauseControls;
 import dev.fidelio.ui.TitleButton;
 import io.netty.channel.Channel;
 import net.fabricmc.api.ClientModInitializer;
@@ -47,7 +48,9 @@ public final class FidelioClient implements ClientModInitializer {
             RecordingLibrary library = new RecordingLibrary(
                     FabricLoader.getInstance().getGameDir().resolve("fidelio/recordings"));
             LOG.info("Fidelio ready, {} recording file(s) found", library.list().size());
+            library.recoverSessions();
             recorder = new Recorder(library);
+            PauseControls.register(recorder, config);
             TitleButton.register(library, config);
         } catch (IOException e) {
             LOG.error("Could not open the recordings folder", e);
@@ -61,7 +64,6 @@ public final class FidelioClient implements ClientModInitializer {
         ClientLoginConnectionEvents.INIT.register((handler, client) -> {
             ClientConnection connection = ((LoginHandlerAccessor) handler).fidelio$connection();
             if (connection.isLocal()) return; // singleplayer is not supported yet
-            if (!config.autoRecord) return;
             Channel channel = ((ClientConnectionAccessor) connection).fidelio$channel();
             channel.eventLoop().execute(() -> {
                 if (channel.pipeline().get("splitter") == null) {
@@ -70,20 +72,20 @@ public final class FidelioClient implements ClientModInitializer {
                 }
                 CaptureHandler capture = new CaptureHandler(recorder);
                 channel.pipeline().addAfter("splitter", "fidelio_capture", capture);
-                recorder.start(capture, SharedConstants.getGameVersion().getName(),
-                        SharedConstants.getProtocolVersion());
+                recorder.open(capture, SharedConstants.getGameVersion().getName(),
+                        SharedConstants.getProtocolVersion(), config.autoRecord);
             });
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (stopKey.wasPressed()) {
-                if (recorder.stop() == null && client.player != null) {
-                    client.player.sendMessage(Text.literal("Fidelio: rejoin the server to record"), true);
+                if (!recorder.saveAsync() && client.player != null) {
+                    client.player.sendMessage(Text.literal("Fidelio: no recording to save"), true);
                 }
             }
             tick(client, recorder, config);
         });
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> recorder.stop());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> recorder.shutdown());
     }
 
     private void tick(MinecraftClient client, Recorder recorder, FidelioConfig config) {
@@ -108,10 +110,10 @@ public final class FidelioClient implements ClientModInitializer {
             lastPosition = position;
         }
 
-        if (++ticks % 20 == 0 && config.recordingTimer) {
+        if (++ticks % 20 == 0 && config.recordingTimer && recorder.elapsedMillis() >= 0) {
             int seconds = recorder.elapsedMillis() / 1000;
             client.player.sendMessage(Text.literal(
-                    String.format("● REC %02d:%02d", seconds / 60, seconds % 60)), true);
+                    String.format(recorder.state() == Recorder.State.PAUSED ? "|| PAUSED %02d:%02d" : "● REC %02d:%02d", seconds / 60, seconds % 60)), true);
         }
     }
 }

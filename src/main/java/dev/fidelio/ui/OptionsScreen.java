@@ -120,7 +120,7 @@ public final class OptionsScreen extends Screen {
             case "General" -> choice(Kind.CHOICE, "Sort recordings", "Order used in the recordings list.",
                     new String[]{"Date", "Size", "Length"}, () -> config.sort, v -> config.sort = v);
             case "Recording" -> {
-                toggle("Auto record", "Record when you join a server. Applies from your next join.",
+                toggle("Auto record", "Start recording as soon as you join. Applies from your next join.",
                         () -> config.autoRecord ? 1 : 0, v -> config.autoRecord = v == 1);
                 toggle("Chat messages", "Show start and save messages. Errors always show.",
                         () -> config.chatMessages ? 1 : 0, v -> config.chatMessages = v == 1);

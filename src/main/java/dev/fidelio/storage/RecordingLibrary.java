@@ -27,9 +27,54 @@ public final class RecordingLibrary {
                 directory.resolve(name + RecordingFormat.EXTENSION), minecraftVersion, protocol);
     }
 
+    /** Background capture of the current connection; kept outside the recordings list. */
+    public synchronized RecordingWriter createSession(String minecraftVersion, int protocol) throws IOException {
+        Path session = Files.createDirectories(directory.resolve(".session"));
+        Path target = freeTarget();
+        return new RecordingWriter(session.resolve(target.getFileName() + ".part"), target,
+                minecraftVersion, protocol);
+    }
+
+    /** An unused file name for a finished recording. */
+    public synchronized Path freeTarget() {
+        String base = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"));
+        String name = base;
+        for (int i = 2; exists(name); i++) name = base + "_" + i;
+        return directory.resolve(name + RecordingFormat.EXTENSION);
+    }
+
+    /**
+     * Handles captures left by a crash: if recording was on, the file is listed as
+     * incomplete; otherwise it was only background data and is removed.
+     */
+    public synchronized void recoverSessions() throws IOException {
+        Path session = directory.resolve(".session");
+        if (!Files.isDirectory(session)) return;
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(session, "*.part")) {
+            for (Path file : files) {
+                boolean active = false; // an unreadable header means nothing to keep
+                try (RecordingReader reader = new RecordingReader(file)) {
+                    active = true;
+                    for (RecordingReader.Frame f = reader.next(); f != null; f = reader.next()) {
+                        if (f.type() == RecordingReader.START) active = true;
+                        if (f.type() == RecordingReader.STOP) active = false;
+                    }
+                } catch (IOException expected) {
+                    // a crashed capture ends without a footer
+                }
+                if (active) {
+                    Files.move(file, directory.resolve(file.getFileName().toString()));
+                } else {
+                    Files.delete(file);
+                }
+            }
+        }
+    }
+
     private boolean exists(String name) {
         return Files.exists(directory.resolve(name + RecordingFormat.EXTENSION))
-                || Files.exists(directory.resolve(name + RecordingFormat.PARTIAL));
+                || Files.exists(directory.resolve(name + RecordingFormat.PARTIAL))
+                || Files.exists(directory.resolve(".session").resolve(name + RecordingFormat.PARTIAL));
     }
 
     /** Newest first. Checks header and footer only; frame checksums are checked on playback. */

@@ -74,6 +74,39 @@ public final class RecordingWriter implements Closeable {
         return target;
     }
 
+    public synchronized void flush() throws IOException {
+        if (!closed) out.flush();
+    }
+
+    /** A readable copy point: everything written so far. */
+    public record Snapshot(java.io.InputStream data, long length, long frames) {}
+
+    /** Opened now, so it stays readable even if the file is renamed or deleted afterwards. */
+    public synchronized Snapshot snapshot() throws IOException {
+        if (closed || failed) throw new IOException("Recording cannot be saved");
+        try {
+            out.flush();
+        } catch (IOException e) {
+            failed = true;
+            throw e;
+        }
+        return new Snapshot(Files.newInputStream(partial), Files.size(partial), frames);
+    }
+
+    /** Finishes into the given file and sets the shown duration and start date. */
+    public synchronized Path finishAs(Path destination, int durationMs, long startedAt) throws IOException {
+        if (closed || failed) throw new IOException("Recording cannot be finished");
+        close();
+        RecordingFiles.complete(partial, destination, durationMs, frames, startedAt);
+        return destination;
+    }
+
+    /** Stops and removes the unfinished file. */
+    public synchronized void delete() throws IOException {
+        close();
+        Files.deleteIfExists(partial);
+    }
+
     /** Closing without finish leaves the .part file, which is never listed as complete. */
     @Override
     public synchronized void close() throws IOException {

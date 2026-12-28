@@ -12,6 +12,15 @@ import java.util.zip.CRC32;
 public final class RecordingReader implements Closeable {
     public record Frame(int timeMs, int type, byte[] payload) {}
 
+    /*
+     * Marker frame types, all with empty payloads. Data before the last START is only
+     * world setup. After it, data between PAUSE and RESUME is applied but not shown.
+     */
+    public static final int START = 2;
+    public static final int PAUSE = 3;
+    public static final int RESUME = 4;
+    public static final int STOP = 5;
+
     public final long startedAt;
     public final String minecraftVersion;
     public final int protocol;

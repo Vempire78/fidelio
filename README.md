@@ -16,3 +16,9 @@ of the recording file, delete. Playback and MP4 video export are not done yet.
 
 ## 0.4.0
 Options button on the recordings screen. Settings are saved in config/fidelio.properties.
+
+## 0.5.0
+Pause menu controls: Record, Save, Pause/Resume, Discard.
+In multiplayer, data is captured to a temporary file from the moment you join, so a recording
+started later still has the world. Saved files include that earlier data and paused data;
+future playback will skip over it. The temporary file is removed when you leave.
