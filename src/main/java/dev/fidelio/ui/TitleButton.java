@@ -1,5 +1,6 @@
 package dev.fidelio.ui;
 
+import dev.fidelio.config.FidelioConfig;
 import dev.fidelio.storage.RecordingLibrary;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
@@ -16,11 +17,11 @@ public final class TitleButton extends ButtonWidget {
         super(x, y, 20, 20, Text.literal("Fidelio recordings"), action, DEFAULT_NARRATION_SUPPLIER);
     }
 
-    public static void register(RecordingLibrary library) {
+    public static void register(RecordingLibrary library, FidelioConfig config) {
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (!(screen instanceof TitleScreen)) return;
             TitleButton button = new TitleButton(width / 2 - 124, height / 4 + 96,
-                    pressed -> MinecraftClient.getInstance().setScreen(new RecordingsScreen(screen, library)));
+                    pressed -> MinecraftClient.getInstance().setScreen(new RecordingsScreen(screen, library, config)));
             Screens.getButtons(screen).add(button);
             // Other mods move the menu buttons, so follow the Realms button.
             ScreenEvents.beforeRender(screen).register((current, context, mouseX, mouseY, delta) -> {

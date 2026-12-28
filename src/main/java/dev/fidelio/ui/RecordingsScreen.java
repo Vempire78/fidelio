@@ -1,5 +1,6 @@
 package dev.fidelio.ui;
 
+import dev.fidelio.config.FidelioConfig;
 import dev.fidelio.storage.RecordingInfo;
 import dev.fidelio.storage.RecordingLibrary;
 import net.minecraft.client.gui.DrawContext;
@@ -30,6 +31,7 @@ public final class RecordingsScreen extends Screen {
 
     private final Screen parent;
     private final RecordingLibrary library;
+    private final FidelioConfig config;
     private List<RecordingInfo> all = List.of();
     private final List<RecordingInfo> shown = new ArrayList<>();
     private RecordingInfo selected;
@@ -42,14 +44,15 @@ public final class RecordingsScreen extends Screen {
     private ButtonWidget export;
     private ButtonWidget delete;
 
-    public RecordingsScreen(Screen parent, RecordingLibrary library) {
+    public RecordingsScreen(Screen parent, RecordingLibrary library, FidelioConfig config) {
         super(Text.literal("Fidelio Recordings"));
         this.parent = parent;
         this.library = library;
+        this.config = config;
     }
 
     private int panelWidth() {
-        return Math.min(360, width - 16);
+        return Math.min(360, width - 124);
     }
 
     private int left() {
@@ -64,6 +67,7 @@ public final class RecordingsScreen extends Screen {
     protected void init() {
         int left = left();
         int panel = panelWidth();
+        sort = Sort.values()[config.sort];
         TextFieldWidget field = new TextFieldWidget(textRenderer, left, 22, panel - 96, 20, Text.literal("Search"));
         field.setPlaceholder(Text.literal("Search..."));
         field.setText(search);
@@ -75,6 +79,12 @@ public final class RecordingsScreen extends Screen {
         addDrawableChild(field);
         addDrawableChild(ButtonWidget.builder(Text.literal("Sort: " + sort.name().toLowerCase(Locale.ROOT)), button -> {
             sort = Sort.values()[(sort.ordinal() + 1) % Sort.values().length];
+            config.sort = sort.ordinal();
+            try {
+                config.save();
+            } catch (IOException e) {
+                status = "Could not save settings";
+            }
             button.setMessage(Text.literal("Sort: " + sort.name().toLowerCase(Locale.ROOT)));
             filter();
         }).dimensions(left + panel - 92, 22, 92, 20).build());
@@ -93,6 +103,10 @@ public final class RecordingsScreen extends Screen {
         play.active = false;
         addDrawableChild(ButtonWidget.builder(Text.literal("Back"), b -> close())
                 .dimensions(left + half + 4, height - 24, half, 20).build());
+        int optionsX = left + panel + Math.min(18, left - 52);
+        addDrawableChild(ButtonWidget.builder(Text.literal("Options"),
+                        b -> client.setScreen(new OptionsScreen(this, library, config)))
+                .dimensions(optionsX, height - 38, Math.min(74, width - optionsX - 2), 20).build());
         reload();
     }
 
@@ -178,8 +192,8 @@ public final class RecordingsScreen extends Screen {
         super.renderBackground(context, mouseX, mouseY, delta);
         int left = left();
         int panel = panelWidth();
-        context.fill(left - 6, 4, left + panel + 6, height - 1, 0xD0140A22);
-        context.drawBorder(left - 6, 4, panel + 12, height - 5, 0xFF6D28D9);
+        context.fill(left - 6, 4, left + panel + 6, height - 1, Theme.background(config));
+        context.drawBorder(left - 6, 4, panel + 12, height - 5, Theme.accent(config));
     }
 
     @Override
@@ -193,7 +207,7 @@ public final class RecordingsScreen extends Screen {
             int y = TOP + i * ROW - (int) scroll;
             if (y + ROW < TOP || y > bottom()) continue;
             RecordingInfo info = shown.get(i);
-            context.fill(left, y, left + panel, y + ROW - 2, info.equals(selected) ? 0xC05B21B6 : 0x80241238);
+            context.fill(left, y, left + panel, y + ROW - 2, info.equals(selected) ? 0xA0000000 | Theme.accent(config) & 0xFFFFFF : 0x80241238);
             context.drawTextWithShadow(textRenderer, name(info), left + 6, y + 4, 0xFFFFFFFF);
             String when = info.startedAt() == 0 ? "Unknown date" : DATE.format(Instant.ofEpochMilli(info.startedAt()));
             context.drawTextWithShadow(textRenderer, when, left + 6, y + 14, 0xFFB8A9CC);

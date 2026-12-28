@@ -33,3 +33,9 @@ tasks.register('recorderTest', JavaExec) {
     mainClass = 'dev.fidelio.capture.RecorderTest'
 }
 check.dependsOn 'recorderTest'
+
+tasks.register('configTest', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.fidelio.config.ConfigTest'
+}
+check.dependsOn 'configTest'

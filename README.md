@@ -13,3 +13,6 @@ Singleplayer, pause, playback, export and UI are not done yet.
 ## 0.3.0
 Title screen button opens the recordings manager: search, sort, rename, export a copy
 of the recording file, delete. Playback and MP4 video export are not done yet.
+
+## 0.4.0
+Options button on the recordings screen. Settings are saved in config/fidelio.properties.
