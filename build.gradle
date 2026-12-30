@@ -39,3 +39,9 @@ tasks.register('configTest', JavaExec) {
     mainClass = 'dev.fidelio.config.ConfigTest'
 }
 check.dependsOn 'configTest'
+
+tasks.register('editorTest', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.fidelio.editor.EditorTest'
+}
+check.dependsOn 'editorTest'

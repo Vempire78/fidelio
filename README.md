@@ -22,3 +22,7 @@ Pause menu controls: Record, Save, Pause/Resume, Discard.
 In multiplayer, data is captured to a temporary file from the moment you join, so a recording
 started later still has the world. Saved files include that earlier data and paused data;
 future playback will skip over it. The temporary file is removed when you leave.
+
+## 0.6.0
+Editing logic (clips, undo, camera keyframes, project files) in dev.fidelio.editor.
+Nothing in-game uses it yet: playback has to be built first.
