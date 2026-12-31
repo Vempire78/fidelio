@@ -150,7 +150,7 @@ public final class OptionsScreen extends Screen {
             default -> {
                 String version = FabricLoader.getInstance().getModContainer("fidelio")
                         .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("?");
-                rows.add(new Row(Kind.INFO, "Fidelio " + version, "Recording and recording management."));
+                rows.add(new Row(Kind.INFO, "Fidelio " + version, "Recording, management and basic playback."));
                 String count;
                 try {
                     count = Integer.toString(library.list().size());
@@ -158,7 +158,7 @@ public final class OptionsScreen extends Screen {
                     count = "unknown";
                 }
                 rows.add(new Row(Kind.INFO, "Recordings: " + count, "Stored in fidelio/recordings."));
-                rows.add(new Row(Kind.INFO, "Not built yet", "Playback and MP4 video export."));
+                rows.add(new Row(Kind.INFO, "Not built yet", "Replay editor and MP4 video export."));
             }
         }
     }

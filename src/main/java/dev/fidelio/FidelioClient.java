@@ -5,6 +5,7 @@ import dev.fidelio.capture.Recorder;
 import dev.fidelio.config.FidelioConfig;
 import dev.fidelio.mixin.ClientConnectionAccessor;
 import dev.fidelio.mixin.LoginHandlerAccessor;
+import dev.fidelio.replay.Replays;
 import dev.fidelio.storage.RecordingLibrary;
 import dev.fidelio.ui.PauseControls;
 import dev.fidelio.ui.TitleButton;
@@ -51,6 +52,7 @@ public final class FidelioClient implements ClientModInitializer {
             library.recoverSessions();
             recorder = new Recorder(library);
             PauseControls.register(recorder, config);
+            Replays.register();
             TitleButton.register(library, config);
         } catch (IOException e) {
             LOG.error("Could not open the recordings folder", e);
@@ -64,6 +66,7 @@ public final class FidelioClient implements ClientModInitializer {
         ClientLoginConnectionEvents.INIT.register((handler, client) -> {
             ClientConnection connection = ((LoginHandlerAccessor) handler).fidelio$connection();
             if (connection.isLocal()) return; // singleplayer is not supported yet
+            if (Replays.active()) return; // never record a replay
             Channel channel = ((ClientConnectionAccessor) connection).fidelio$channel();
             channel.eventLoop().execute(() -> {
                 if (channel.pipeline().get("splitter") == null) {

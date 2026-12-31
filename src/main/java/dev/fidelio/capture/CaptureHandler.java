@@ -5,7 +5,7 @@ import io.netty.buffer.ByteBufUtil;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 
-/** Copies each incoming packet (after decompression) without consuming it. */
+/** Copies each incoming packet, still compressed, without consuming it. */
 public final class CaptureHandler extends ChannelInboundHandlerAdapter {
     private final Recorder recorder;
 

@@ -1,6 +1,7 @@
 package dev.fidelio.ui;
 
 import dev.fidelio.config.FidelioConfig;
+import dev.fidelio.replay.Replays;
 import dev.fidelio.storage.RecordingInfo;
 import dev.fidelio.storage.RecordingLibrary;
 import net.minecraft.client.gui.DrawContext;
@@ -40,6 +41,7 @@ public final class RecordingsScreen extends Screen {
     private String status = "";
     private boolean exporting;
     private double scroll;
+    private ButtonWidget play;
     private ButtonWidget rename;
     private ButtonWidget export;
     private ButtonWidget delete;
@@ -98,9 +100,9 @@ public final class RecordingsScreen extends Screen {
                 .dimensions(left + third + 4, height - 48, third, 20).build());
         delete = addDrawableChild(ButtonWidget.builder(Text.literal("Delete"), b -> confirmDelete())
                 .dimensions(left + 2 * (third + 4), height - 48, third, 20).build());
-        ButtonWidget play = addDrawableChild(ButtonWidget.builder(Text.literal("Play (coming next)"), b -> {})
-                .dimensions(left, height - 24, half, 20).build());
-        play.active = false;
+        play = addDrawableChild(ButtonWidget.builder(Text.literal("Play"), b -> {
+            if (selected != null) Replays.open(selected.file(), this, message -> status = message);
+        }).dimensions(left, height - 24, half, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Back"), b -> close())
                 .dimensions(left + half + 4, height - 24, half, 20).build());
         int optionsX = left + panel + Math.min(18, left - 52);
@@ -139,6 +141,7 @@ public final class RecordingsScreen extends Screen {
 
     private void updateButtons() {
         boolean usable = selected != null && !exporting;
+        play.active = usable && selected.status() == RecordingInfo.Status.COMPLETE;
         rename.active = usable;
         export.active = usable;
         delete.active = usable;

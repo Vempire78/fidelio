@@ -26,3 +26,8 @@ future playback will skip over it. The temporary file is removed when you leave.
 ## 0.6.0
 Editing logic (clips, undo, camera keyframes, project files) in dev.fidelio.editor.
 Nothing in-game uses it yet: playback has to be built first.
+
+## 0.7.0
+Playback: choose a recording on the title screen and press Play. Play/pause, 10 second skips,
+seek bar, 0.25x to 4x speed, Hide and Stop. Seeking backwards reloads from the start.
+The recorded player is not drawn, and own arm swings and sounds are not captured yet.
