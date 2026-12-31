@@ -13,6 +13,13 @@ import io.netty.util.ReferenceCountUtil;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.network.ClientLoginNetworkHandler;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.network.DisconnectionInfo;
+import net.minecraft.network.listener.PacketListener;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.s2c.play.BundleS2CPacket;
+import net.minecraft.network.packet.s2c.play.GameJoinS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerRespawnS2CPacket;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.packet.s2c.common.DisconnectS2CPacket;
@@ -27,6 +34,8 @@ import net.minecraft.network.packet.s2c.play.OpenWrittenBookS2CPacket;
 import net.minecraft.network.packet.s2c.play.SignEditorOpenS2CPacket;
 import net.minecraft.network.state.LoginStates;
 import net.minecraft.world.GameMode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -37,6 +46,7 @@ import java.nio.file.Path;
  * goes nowhere. No server is contacted and everything the game sends is thrown away.
  */
 public final class ReplaySession {
+    private static final Logger LOG = LoggerFactory.getLogger("Fidelio");
     private static final long BUDGET_NANOS = 25_000_000L;
 
     private final MinecraftClient client = MinecraftClient.getInstance();
@@ -49,13 +59,17 @@ public final class ReplaySession {
     private boolean jump = true;
     private boolean catchingUp = true;
     private int pendingSeek = -1;
+    private String lastPacket = "the start";
+    private String failure;
+    private int skipped;
     private long lastNanos = System.nanoTime();
 
     private final ReplayCursor.Target target = new ReplayCursor.Target() {
         @Override
         public void packet(byte[] packet) {
-            if (!channel.isOpen()) throw new IllegalStateException("Minecraft rejected the recording");
-            channel.writeInbound(Unpooled.wrappedBuffer(packet));
+            if (failure == null && channel.isOpen()) channel.writeInbound(Unpooled.wrappedBuffer(packet));
+            if (failure == null && !channel.isOpen()) failure = "Connection closed after " + lastPacket;
+            if (failure != null) throw new IllegalStateException(failure);
         }
 
         @Override
@@ -79,11 +93,19 @@ public final class ReplaySession {
         return catchingUp || pendingSeek >= 0;
     }
 
+    /** Packets that failed and were left out. */
+    public int skipped() {
+        return skipped;
+    }
+
     public void seek(int millis) {
         pendingSeek = Math.max(0, Math.min(index.duration(), millis));
     }
 
     void open() throws IOException {
+        lastPacket = "the start";
+        failure = null;
+        skipped = 0;
         cursor = new ReplayCursor(file);
         ClientConnection connection = new ClientConnection(NetworkSide.CLIENTBOUND);
         channel = new EmbeddedChannel(new ChannelInitializer<Channel>() {
@@ -97,8 +119,9 @@ public final class ReplaySession {
                 for (String name : new String[]{"timeout", "splitter", "prepender"}) {
                     if (pipeline.get(name) != null) pipeline.remove(name);
                 }
-                pipeline.addBefore("packet_handler", "fidelio_filter", new Filter());
-                pipeline.addFirst("fidelio_sink", new Sink());
+                pipeline.addBefore("packet_handler", "fidelio_dispatch", new Dispatcher(connection));
+                pipeline.addFirst("fidelio_drain", new Drain());
+                pipeline.addLast("fidelio_sink", new Sink());
             }
         });
         ClientLoginNetworkHandler handler = new ClientLoginNetworkHandler(connection, client, null,
@@ -131,7 +154,8 @@ public final class ReplaySession {
         catchingUp = !cursor.advance(index.toRaw(clock.position()), now + BUDGET_NANOS, target);
         channel.runPendingTasks();
         channel.checkException();
-        if (!channel.isOpen()) throw new IllegalStateException("Minecraft closed the replay connection");
+        if (failure != null) throw new IllegalStateException(failure);
+        if (!channel.isOpen()) throw new IllegalStateException("Connection closed after " + lastPacket);
         applyCamera();
     }
 
@@ -183,22 +207,84 @@ public final class ReplaySession {
         }
     }
 
-    /** Drops packets that would leave the replay, prompt the viewer or open game screens. */
-    private static final class Filter extends ChannelInboundHandlerAdapter {
+    /**
+     * Applies each packet here instead of in ClientConnection, which closes the whole
+     * connection on any error. That lets one bad packet be skipped and named.
+     */
+    private final class Dispatcher extends ChannelInboundHandlerAdapter {
+        private final ClientConnection connection;
+
+        Dispatcher(ClientConnection connection) {
+            this.connection = connection;
+        }
+
         @Override
-        public void channelRead(ChannelHandlerContext context, Object packet) throws Exception {
-            if (packet instanceof DisconnectS2CPacket || packet instanceof LoginDisconnectS2CPacket
-                    || packet instanceof LoginHelloS2CPacket || packet instanceof ResourcePackSendS2CPacket
-                    || packet instanceof ServerTransferS2CPacket || packet instanceof OpenScreenS2CPacket
-                    || packet instanceof OpenHorseScreenS2CPacket || packet instanceof OpenWrittenBookS2CPacket
-                    || packet instanceof SignEditorOpenS2CPacket || packet instanceof DeathMessageS2CPacket) {
-                return;
-            }
-            super.channelRead(context, packet);
+        public void channelRead(ChannelHandlerContext context, Object message) {
+            if (message instanceof Packet<?> packet) apply(connection, packet);
+            else ReferenceCountUtil.release(message);
+        }
+
+        /** Decoding errors arrive here. The data stream cannot be trusted after one. */
+        @Override
+        public void exceptionCaught(ChannelHandlerContext context, Throwable cause) {
+            LOG.error("Replay could not decode a packet after {}", lastPacket, cause);
+            failure = "Could not read the packet after " + lastPacket + ": " + describe(cause);
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private void apply(ClientConnection connection, Packet<?> packet) {
+        if (failure != null) return;
+        if (packet instanceof BundleS2CPacket bundle) {
+            for (Packet<?> inner : bundle.getPackets()) apply(connection, inner);
+            return;
+        }
+        // These would leave the replay, prompt the viewer or open game screens.
+        if (packet instanceof DisconnectS2CPacket || packet instanceof LoginDisconnectS2CPacket
+                || packet instanceof LoginHelloS2CPacket || packet instanceof ResourcePackSendS2CPacket
+                || packet instanceof ServerTransferS2CPacket || packet instanceof OpenScreenS2CPacket
+                || packet instanceof OpenHorseScreenS2CPacket || packet instanceof OpenWrittenBookS2CPacket
+                || packet instanceof SignEditorOpenS2CPacket || packet instanceof DeathMessageS2CPacket) {
+            return;
+        }
+        lastPacket = String.valueOf(packet.getPacketType());
+        PacketListener listener = connection.getPacketListener();
+        boolean essential = !(listener instanceof ClientPlayNetworkHandler)
+                || packet instanceof GameJoinS2CPacket || packet instanceof PlayerRespawnS2CPacket;
+        try {
+            ((Packet<PacketListener>) packet).apply(listener);
+        } catch (Exception | LinkageError | AssertionError e) {
+            skipped++;
+            if (skipped <= 10) LOG.error("Replay failed to apply {}", lastPacket, e);
+            if (essential || skipped > 500) failure = "Failed at " + lastPacket + ": " + describe(e);
+        }
+        if (failure == null && !connection.isOpen()) {
+            DisconnectionInfo info = connection.getDisconnectionInfo();
+            failure = "Closed by " + lastPacket + (info == null ? "" : ": " + info.reason().getString());
+            LOG.error("Replay connection closed: {}", failure);
+        }
+    }
+
+    private static String describe(Throwable error) {
+        Throwable cause = error;
+        while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
+        return cause.getClass().getSimpleName() + " " + cause.getMessage();
+    }
+
+    /** Nothing is ever sent: packets are dropped before they reach the encoder. */
     private static final class Sink extends ChannelOutboundHandlerAdapter {
+        @Override
+        public void write(ChannelHandlerContext context, Object message, ChannelPromise promise) {
+            if (message instanceof Packet<?>) {
+                promise.setSuccess();
+            } else {
+                context.write(message, promise);
+            }
+        }
+    }
+
+    /** Releases whatever is left at the network end of the pipeline. */
+    private static final class Drain extends ChannelOutboundHandlerAdapter {
         @Override
         public void write(ChannelHandlerContext context, Object message, ChannelPromise promise) {
             ReferenceCountUtil.release(message);

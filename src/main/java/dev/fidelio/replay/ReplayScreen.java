@@ -73,6 +73,9 @@ final class ReplayScreen extends Screen {
         context.fill(x, height - 36, x + filled, height - 32, 0xFF8B5CF6);
         context.fill(x + filled - 2, height - 39, x + filled + 2, height - 29, 0xFFFFFFFF);
         context.drawTextWithShadow(textRenderer, time(shown) + " / " + time(clock.duration()), x, height - 49, 0xFFFFFFFF);
+        if (session.skipped() > 0) {
+            context.drawTextWithShadow(textRenderer, "Skipped: " + session.skipped(), x, height - 64, 0xFFFBBF24);
+        }
         if (session.loading()) {
             context.drawTextWithShadow(textRenderer, "Loading...", x + w - 52, height - 49, 0xFFC4B5FD);
         }

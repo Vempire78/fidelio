@@ -31,3 +31,7 @@ Nothing in-game uses it yet: playback has to be built first.
 Playback: choose a recording on the title screen and press Play. Play/pause, 10 second skips,
 seek bar, 0.25x to 4x speed, Hide and Stop. Seeking backwards reloads from the start.
 The recorded player is not drawn, and own arm swings and sounds are not captured yet.
+
+## 0.7.1
+Playback applies packets one by one. A failing non-essential packet is skipped and counted;
+an essential failure names the packet on screen and in latest.log.
