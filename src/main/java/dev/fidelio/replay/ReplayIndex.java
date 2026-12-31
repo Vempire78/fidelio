@@ -2,6 +2,7 @@ package dev.fidelio.replay;
 
 import dev.fidelio.capture.Recorder;
 import dev.fidelio.storage.RecordingReader;
+import dev.fidelio.view.ViewFrames;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -13,11 +14,14 @@ public final class ReplayIndex {
     record Gap(int from, int to) {}
 
     public final int protocol;
+    /** False for recordings made before the player's view was captured. */
+    public final boolean hasView;
     private final int start;
     private final List<Gap> gaps;
     private final int duration;
 
-    private ReplayIndex(int protocol, int start, int end, List<Gap> gaps) {
+    private ReplayIndex(int protocol, boolean hasView, int start, int end, List<Gap> gaps) {
+        this.hasView = hasView;
         this.protocol = protocol;
         this.start = start;
         this.gaps = gaps;
@@ -32,6 +36,7 @@ public final class ReplayIndex {
             int firstPosition = -1;
             int pausedAt = -1;
             int end = 0;
+            boolean view = false;
             for (RecordingReader.Frame frame = reader.next(); frame != null; frame = reader.next()) {
                 end = frame.timeMs();
                 switch (frame.type()) {
@@ -50,12 +55,13 @@ public final class ReplayIndex {
                     case Recorder.SELF_POSITION -> {
                         if (firstPosition < 0) firstPosition = end;
                     }
+                    case ViewFrames.STATE -> view = true;
                     default -> { }
                 }
             }
             if (pausedAt >= 0) gaps.add(new Gap(pausedAt, end));
             // Nothing can be seen before the player first exists.
-            return new ReplayIndex(reader.protocol, Math.max(marked, firstPosition), end, gaps);
+            return new ReplayIndex(reader.protocol, view, Math.max(marked, firstPosition), end, gaps);
         }
     }
 

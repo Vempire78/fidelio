@@ -1,0 +1,20 @@
+package dev.fidelio.mixin;
+
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
+
+@Mixin(HandledScreen.class)
+public interface HandledScreenAccessor {
+    @Accessor("x")
+    int fidelio$x();
+
+    @Accessor("y")
+    int fidelio$y();
+
+    @Accessor("backgroundWidth")
+    int fidelio$width();
+
+    @Accessor("backgroundHeight")
+    int fidelio$height();
+}

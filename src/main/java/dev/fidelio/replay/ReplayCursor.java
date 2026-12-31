@@ -2,6 +2,7 @@ package dev.fidelio.replay;
 
 import dev.fidelio.capture.Recorder;
 import dev.fidelio.storage.RecordingReader;
+import dev.fidelio.view.ViewFrames;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -11,6 +12,7 @@ final class ReplayCursor implements AutoCloseable {
     interface Target {
         void packet(byte[] packet) throws Exception;
         void position(byte[] data);
+        default void view(int type, byte[] data) {}
     }
 
     private final RecordingReader reader;
@@ -40,6 +42,8 @@ final class ReplayCursor implements AutoCloseable {
                 if (packet != null) target.packet(packet);
             } else if (frame.type() == Recorder.SELF_POSITION && frame.payload().length == 32) {
                 target.position(frame.payload());
+            } else if (ViewFrames.is(frame.type()) && frame.payload().length > 0) {
+                target.view(frame.type(), frame.payload());
             }
             if ((++count & 15) == 0 && System.nanoTime() > deadlineNanos) return false;
         }

@@ -4,6 +4,7 @@ import dev.fidelio.capture.Recorder;
 import dev.fidelio.storage.RecordingLibrary;
 import dev.fidelio.storage.RecordingReader;
 import dev.fidelio.storage.RecordingWriter;
+import dev.fidelio.view.ViewFrames;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -49,6 +50,30 @@ public final class ReplayTest {
             cursor.advance(index.toRaw(1_900), Long.MAX_VALUE, target);
             check(sizes.equals(List.of(2, -1, 300, 1, 1)), "all packets decompressed " + sizes);
         }
+
+        check(!index.hasView, "old recording has no view data");
+        try (RecordingWriter writer = library.create("1.21.5", 770)) {
+            writer.write(0, Recorder.SELF_POSITION, new byte[32]);
+            writer.write(10, ViewFrames.STATE, new byte[]{0, 2, 0, 0});
+            writer.write(20, ViewFrames.SWING, new byte[]{0});
+            writer.write(30, ViewFrames.CURSOR, new byte[4]);
+            file = writer.finish(30);
+        }
+        check(ReplayIndex.scan(file).hasView, "view data detected");
+        List<Integer> types = new ArrayList<>();
+        try (ReplayCursor cursor = new ReplayCursor(file)) {
+            cursor.advance(Integer.MAX_VALUE, Long.MAX_VALUE, new ReplayCursor.Target() {
+                public void packet(byte[] packet) { }
+
+                public void position(byte[] data) { }
+
+                @Override
+                public void view(int type, byte[] data) {
+                    types.add(type);
+                }
+            });
+        }
+        check(types.equals(List.of(7, 6, 10)), "view frames in order");
 
         PlaybackClock clock = new PlaybackClock(10_000);
         clock.advance(1_000);

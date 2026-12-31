@@ -1,5 +1,6 @@
 package dev.fidelio.replay;
 
+import dev.fidelio.view.ViewReplay;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
@@ -53,6 +54,7 @@ public final class ReplaySession {
     private final Path file;
     private final ReplayIndex index;
     private final PlaybackClock clock;
+    private final ViewReplay view = new ViewReplay();
     private EmbeddedChannel channel;
     private ReplayCursor cursor;
     private byte[] position;
@@ -76,6 +78,11 @@ public final class ReplaySession {
         public void position(byte[] data) {
             position = data;
         }
+
+        @Override
+        public void view(int type, byte[] data) {
+            view.accept(type, data);
+        }
     };
 
     ReplaySession(Path file, ReplayIndex index) {
@@ -98,6 +105,10 @@ public final class ReplaySession {
         return skipped;
     }
 
+    public ViewReplay view() {
+        return view;
+    }
+
     public void seek(int millis) {
         pendingSeek = Math.max(0, Math.min(index.duration(), millis));
     }
@@ -106,6 +117,7 @@ public final class ReplaySession {
         lastPacket = "the start";
         failure = null;
         skipped = 0;
+        view.reset();
         cursor = new ReplayCursor(file);
         ClientConnection connection = new ClientConnection(NetworkSide.CLIENTBOUND);
         channel = new EmbeddedChannel(new ChannelInitializer<Channel>() {
@@ -157,11 +169,13 @@ public final class ReplaySession {
         if (failure != null) throw new IllegalStateException(failure);
         if (!channel.isOpen()) throw new IllegalStateException("Connection closed after " + lastPacket);
         applyCamera();
+        view.apply(client, catchingUp);
     }
 
     private void applyCamera() {
         if (client.player == null || client.interactionManager == null) return;
-        if (client.interactionManager.getCurrentGameMode() != GameMode.SPECTATOR) {
+        // Old recordings have no hand or items to show, so they are watched as a spectator.
+        if (!index.hasView && client.interactionManager.getCurrentGameMode() != GameMode.SPECTATOR) {
             client.interactionManager.setGameMode(GameMode.SPECTATOR);
         }
         client.player.getAbilities().flying = true;

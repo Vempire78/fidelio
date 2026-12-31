@@ -35,3 +35,7 @@ The recorded player is not drawn, and own arm swings and sounds are not captured
 ## 0.7.1
 Playback applies packets one by one. A failing non-essential packet is skipped and counted;
 an essential failure names the packet on screen and in latest.log.
+
+## 0.8.0
+New recordings also capture your game mode, hotbar, items, arm swings, item use, HUD and
+camera view, open inventories and the cursor. Older recordings play as before.

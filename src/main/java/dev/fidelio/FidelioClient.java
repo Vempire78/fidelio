@@ -9,6 +9,7 @@ import dev.fidelio.replay.Replays;
 import dev.fidelio.storage.RecordingLibrary;
 import dev.fidelio.ui.PauseControls;
 import dev.fidelio.ui.TitleButton;
+import dev.fidelio.view.ViewCapture;
 import io.netty.channel.Channel;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -32,6 +33,7 @@ import java.util.Arrays;
 
 public final class FidelioClient implements ClientModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("Fidelio");
+    private final ViewCapture viewCapture = new ViewCapture();
     private byte[] lastPosition;
     private int ticks;
 
@@ -99,6 +101,7 @@ public final class FidelioClient implements ClientModInitializer {
 
         Object owner = recorder.owner();
         if (owner == null) return;
+        viewCapture.tick(client, recorder, owner);
 
         // The server does not send your own movement back, so it is saved here.
         byte[] position = ByteBuffer.allocate(32)

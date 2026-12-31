@@ -2,6 +2,7 @@ package dev.fidelio.replay;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.DeathScreen;
@@ -33,6 +34,9 @@ public final class Replays {
 
     public static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(Replays::tick);
+        HudRenderCallback.EVENT.register((context, tickCounter) -> {
+            if (session != null) session.view().draw(context);
+        });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             if (session != null) session.close();
         });
@@ -90,6 +94,7 @@ public final class Replays {
         Screen back = returnTo;
         session.close();
         client.disconnect(back);
+        session.view().restore();
         session = null;
         client.setScreen(back);
     }
