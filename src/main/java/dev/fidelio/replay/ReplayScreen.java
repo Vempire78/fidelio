@@ -63,6 +63,7 @@ final class ReplayScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        tick(); // no ticks happen while paused, so the labels are refreshed here too
         super.render(context, mouseX, mouseY, delta);
         PlaybackClock clock = session.clock();
         int x = left() + 8;

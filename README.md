@@ -39,3 +39,8 @@ an essential failure names the packet on screen and in latest.log.
 ## 0.8.0
 New recordings also capture your game mode, hotbar, items, arm swings, item use, HUD and
 camera view, open inventories and the cursor. Older recordings play as before.
+
+## 0.9.0
+New recordings keep the state behind Minecraft's own animations (swing, item use, attack
+cooldown, pose, sneak, sprint, swim, body and head turn, block breaking). Replay speed now
+changes the game's tick rate, so animations follow it; pause freezes them.

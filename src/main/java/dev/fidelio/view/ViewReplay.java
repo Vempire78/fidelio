@@ -1,14 +1,19 @@
 package dev.fidelio.view;
 
+import dev.fidelio.mixin.LivingEntityAccessor;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.input.Input;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.option.Perspective;
+import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.util.Hand;
+import net.minecraft.util.PlayerInput;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.GameMode;
 import org.slf4j.LoggerFactory;
 
@@ -34,6 +39,11 @@ public final class ViewReplay {
     private int cursorX;
     private int cursorY;
     private boolean failed;
+    private AnimState anim;
+    private boolean freshAnim;
+    private int seenAttacks;
+    private BlockPos breaking;
+    private boolean updatingLimbs;
 
     // The viewer's own settings, put back when the replay ends.
     private final boolean viewerHud = MinecraftClient.getInstance().options.hudHidden;
@@ -46,6 +56,19 @@ public final class ViewReplay {
         guiData = null;
         gui = null;
         swing = null;
+        anim = null;
+        freshAnim = false;
+        seenAttacks = 0;
+        breaking = null;
+    }
+
+    /** True once the recording has supplied full animation data. */
+    public boolean animated() {
+        return anim != null;
+    }
+
+    public boolean updatingLimbs() {
+        return updatingLimbs;
     }
 
     public void restore() {
@@ -68,6 +91,13 @@ public final class ViewReplay {
                 cursorX = cursor.getShort();
                 cursorY = cursor.getShort();
             }
+            case ViewFrames.ANIM -> {
+                AnimState decoded = AnimState.decode(data);
+                if (decoded != null) {
+                    anim = decoded;
+                    freshAnim = true;
+                }
+            }
             default -> { }
         }
     }
@@ -87,7 +117,8 @@ public final class ViewReplay {
                 }
             }
             if (state != null) applyState(client, player);
-            if (swing != null && !catchingUp) player.swingHand(swing);
+            if (anim != null) animate(client, player, catchingUp);
+            else if (swing != null && !catchingUp) player.swingHand(swing);
             swing = null;
         } catch (RuntimeException e) {
             if (!failed) LoggerFactory.getLogger("Fidelio").error("Could not restore the recorded view", e);
@@ -103,10 +134,69 @@ public final class ViewReplay {
         Perspective perspective = Perspective.values()[state[3]];
         if (client.options.getPerspective() != perspective) client.options.setPerspective(perspective);
         boolean using = (state[2] & ViewFrames.USING_ITEM) != 0;
+        if (anim != null) return; // item use comes from the animation data
         if (using && !player.isUsingItem()) {
             player.setCurrentHand((state[2] & ViewFrames.OFF_HAND) != 0 ? Hand.OFF_HAND : Hand.MAIN_HAND);
         } else if (!using && player.isUsingItem()) {
             player.clearActiveItem();
+        }
+    }
+
+    /** Sets the state; Minecraft's own renderer and animation code do the rest. */
+    private void animate(MinecraftClient client, ClientPlayerEntity player, boolean catchingUp) {
+        // A plain input does nothing, so the viewer's keys cannot move or crouch the player.
+        if (player.input.getClass() != Input.class) player.input = new Input();
+        boolean sneaking = anim.has(AnimState.SNEAK);
+        player.input.playerInput = new PlayerInput(false, false, false, false, false, sneaking,
+                anim.has(AnimState.SPRINT));
+        player.getAbilities().flying = anim.has(AnimState.FLYING);
+        player.setOnGround(anim.has(AnimState.ON_GROUND));
+        player.setSneaking(sneaking);
+        player.setSprinting(anim.has(AnimState.SPRINT));
+        player.setSwimming(anim.has(AnimState.SWIM));
+        player.setPose(EntityPose.values()[anim.pose()]);
+        // Turn the short way round.
+        float turn = ((anim.bodyYaw() - player.bodyYaw) % 360 + 540) % 360 - 180;
+        player.setBodyYaw(player.bodyYaw + turn);
+        turn = ((anim.headYaw() - player.headYaw) % 360 + 540) % 360 - 180;
+        player.setHeadYaw(player.headYaw + turn);
+
+        if (freshAnim) {
+            // Between new states Minecraft advances these by itself.
+            player.handSwinging = anim.has(AnimState.SWINGING);
+            player.handSwingTicks = anim.swingTicks();
+            if (player.handSwinging) {
+                player.preferredHand = anim.has(AnimState.SWING_OFF_HAND) ? Hand.OFF_HAND : Hand.MAIN_HAND;
+            }
+            if (anim.has(AnimState.USING)) {
+                Hand hand = anim.has(AnimState.USE_OFF_HAND) ? Hand.OFF_HAND : Hand.MAIN_HAND;
+                if (!player.isUsingItem()) player.setCurrentHand(hand);
+                if (player.isUsingItem()) {
+                    ((LivingEntityAccessor) player).fidelio$setItemUseTimeLeft(
+                            player.getActiveItem().getMaxUseTime(player) - anim.useTicks());
+                }
+            } else if (player.isUsingItem()) {
+                player.clearActiveItem();
+            }
+        }
+        freshAnim = false;
+
+        if (anim.attacks() != seenAttacks) {
+            seenAttacks = anim.attacks();
+            if (!catchingUp) player.resetLastAttackedTicks();
+        }
+
+        BlockPos target = anim.breakStage() >= 0 ? BlockPos.fromLong(anim.breakPos()) : null;
+        if (breaking != null && !breaking.equals(target)) {
+            client.world.setBlockBreakingInfo(player.getId(), breaking, -1);
+        }
+        breaking = target;
+        if (target != null) client.world.setBlockBreakingInfo(player.getId(), target, anim.breakStage());
+
+        if (!catchingUp) {
+            updatingLimbs = true;
+            ((LivingEntityAccessor) player).fidelio$updateLimbs(false);
+            updatingLimbs = false;
         }
     }
 

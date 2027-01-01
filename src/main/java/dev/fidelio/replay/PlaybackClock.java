@@ -19,6 +19,13 @@ public final class PlaybackClock {
         if (position >= duration) paused = true;
     }
 
+    /** Moves by replay time, regardless of speed. */
+    public void step(int millis) {
+        if (paused) return;
+        position = Math.min(duration, position + millis);
+        if (position >= duration) paused = true;
+    }
+
     public void seek(int millis) {
         position = Math.max(0, Math.min(duration, millis));
     }

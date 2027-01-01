@@ -2,6 +2,7 @@ package dev.fidelio.view;
 
 import dev.fidelio.capture.Recorder;
 import dev.fidelio.mixin.HandledScreenAccessor;
+import dev.fidelio.mixin.InteractionManagerAccessor;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.MinecraftClient;
@@ -13,6 +14,7 @@ import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
 import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
@@ -35,6 +37,9 @@ public final class ViewCapture {
     private int cursorX;
     private int cursorY;
     private boolean failed;
+    private AnimState anim;
+    private float cooldown;
+    private int attacks;
 
     public void tick(MinecraftClient client, Recorder recorder, Object source) {
         if (source != owner) reset(source);
@@ -45,6 +50,7 @@ public final class ViewCapture {
             swing(player, recorder);
             inventory(client, player, recorder);
             gui(client, recorder);
+            animation(client, player, recorder);
         } catch (RuntimeException e) {
             // Never crash the game over a missing detail.
             if (!failed) LoggerFactory.getLogger("Fidelio").error("Could not record the player's view", e);
@@ -59,6 +65,37 @@ public final class ViewCapture {
         swinging = false;
         screen = null;
         failed = false;
+        anim = null;
+        cooldown = 0;
+        attacks = 0;
+    }
+
+    private void animation(MinecraftClient client, ClientPlayerEntity player, Recorder recorder) {
+        // The cooldown drops when an attack is made; it drives the dip of the held item.
+        float charge = player.getAttackCooldownProgress(0);
+        if (charge < cooldown - 0.01f) attacks++;
+        cooldown = charge;
+
+        int flags = (player.isOnGround() ? AnimState.ON_GROUND : 0)
+                | (player.isSneaking() ? AnimState.SNEAK : 0)
+                | (player.isSprinting() ? AnimState.SPRINT : 0)
+                | (player.isSwimming() ? AnimState.SWIM : 0)
+                | (player.handSwinging ? AnimState.SWINGING : 0)
+                | (player.preferredHand == Hand.OFF_HAND ? AnimState.SWING_OFF_HAND : 0)
+                | (player.isUsingItem() ? AnimState.USING : 0)
+                | (player.isUsingItem() && player.getActiveHand() == Hand.OFF_HAND ? AnimState.USE_OFF_HAND : 0)
+                | (player.getAbilities().flying ? AnimState.FLYING : 0);
+        int stage = client.interactionManager.getBlockBreakingProgress();
+        BlockPos pos = ((InteractionManagerAccessor) client.interactionManager).fidelio$breakingPos();
+        AnimState now = new AnimState(flags, player.getPose().ordinal(),
+                player.handSwinging ? player.handSwingTicks : 0,
+                player.isUsingItem() ? Math.min(player.getItemUseTime(), Short.MAX_VALUE) : 0,
+                player.bodyYaw, player.headYaw, (byte) attacks, stage,
+                stage >= 0 && pos != null ? pos.asLong() : 0);
+        if (!now.equals(anim)) {
+            anim = now;
+            recorder.write(owner, ViewFrames.ANIM, now.encode());
+        }
     }
 
     private void state(MinecraftClient client, ClientPlayerEntity player, Recorder recorder) {

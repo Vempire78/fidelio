@@ -32,6 +32,23 @@ public final class Replays {
         return session != null;
     }
 
+    /** Length of one client tick: longer for slow motion, endless while paused. */
+    public static float tickMillis(float normal) {
+        if (session == null || session.loading()) return normal;
+        Screen screen = MinecraftClient.getInstance().currentScreen;
+        if (session.clock().paused() && (screen == null || screen instanceof ReplayScreen)) return 1.0e9f;
+        return normal / session.clock().speed();
+    }
+
+    /** True for the replay player when the recording drives its animation. */
+    public static boolean animates(Object entity) {
+        return session != null && entity == MinecraftClient.getInstance().player && session.view().animated();
+    }
+
+    public static boolean blocksLimbUpdate(Object entity) {
+        return animates(entity) && !session.view().updatingLimbs();
+    }
+
     public static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(Replays::tick);
         HudRenderCallback.EVENT.register((context, tickCounter) -> {

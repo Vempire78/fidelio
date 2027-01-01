@@ -13,12 +13,15 @@ public final class ViewFrames {
     /** short x, short y from the corner of the open inventory */
     public static final int CURSOR = 10;
 
+    /** An encoded AnimState */
+    public static final int ANIM = 11;
+
     public static final int HUD_HIDDEN = 1;
     public static final int USING_ITEM = 2;
     public static final int OFF_HAND = 4;
 
     public static boolean is(int type) {
-        return type >= SWING && type <= CURSOR;
+        return type >= SWING && type <= ANIM;
     }
 
     private ViewFrames() {}

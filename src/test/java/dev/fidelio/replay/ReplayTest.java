@@ -4,6 +4,7 @@ import dev.fidelio.capture.Recorder;
 import dev.fidelio.storage.RecordingLibrary;
 import dev.fidelio.storage.RecordingReader;
 import dev.fidelio.storage.RecordingWriter;
+import dev.fidelio.view.AnimState;
 import dev.fidelio.view.ViewFrames;
 
 import java.io.IOException;
@@ -74,6 +75,15 @@ public final class ReplayTest {
             });
         }
         check(types.equals(List.of(7, 6, 10)), "view frames in order");
+
+        AnimState state = new AnimState(AnimState.SNEAK | AnimState.FLYING, 5, 3, 31, -170.5f, 181f, -2, 7, -99L);
+        check(state.equals(AnimState.decode(state.encode())) && AnimState.decode(new byte[3]) == null,
+                "animation state round trip");
+        check(ViewFrames.is(ViewFrames.ANIM), "animation frames are read");
+        PlaybackClock stepped = new PlaybackClock(100);
+        stepped.nextSpeed(1);
+        stepped.step(50);
+        check(stepped.position() == 50, "a tick is 50 ms at any speed");
 
         PlaybackClock clock = new PlaybackClock(10_000);
         clock.advance(1_000);

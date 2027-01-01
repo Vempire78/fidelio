@@ -64,7 +64,6 @@ public final class ReplaySession {
     private String lastPacket = "the start";
     private String failure;
     private int skipped;
-    private long lastNanos = System.nanoTime();
 
     private final ReplayCursor.Target target = new ReplayCursor.Target() {
         @Override
@@ -160,9 +159,8 @@ public final class ReplaySession {
             }
         }
         long now = System.nanoTime();
-        double elapsed = Math.min(250, (now - lastNanos) / 1_000_000.0);
-        lastNanos = now;
-        if (!catchingUp) clock.advance(elapsed);
+        // One tick is 50 ms of the replay; the tick rate itself follows the chosen speed.
+        if (!catchingUp) clock.step(50);
         catchingUp = !cursor.advance(index.toRaw(clock.position()), now + BUDGET_NANOS, target);
         channel.runPendingTasks();
         channel.checkException();
@@ -178,7 +176,7 @@ public final class ReplaySession {
         if (!index.hasView && client.interactionManager.getCurrentGameMode() != GameMode.SPECTATOR) {
             client.interactionManager.setGameMode(GameMode.SPECTATOR);
         }
-        client.player.getAbilities().flying = true;
+        if (!view.animated()) client.player.getAbilities().flying = true;
         client.player.setVelocity(0, 0, 0);
         if (position == null) return;
         ByteBuffer data = ByteBuffer.wrap(position);
@@ -193,8 +191,10 @@ public final class ReplaySession {
         client.player.setPosition(x, y, z);
         client.player.setYaw(client.player.getYaw() + turn);
         client.player.setPitch(pitch);
-        client.player.setHeadYaw(client.player.getYaw());
-        client.player.setBodyYaw(client.player.getYaw());
+        if (!view.animated()) {
+            client.player.setHeadYaw(client.player.getYaw());
+            client.player.setBodyYaw(client.player.getYaw());
+        }
         if (jump || far) {
             client.player.resetPosition();
             jump = false;
