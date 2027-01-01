@@ -1,5 +1,6 @@
 package dev.fidelio.replay;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -58,6 +59,7 @@ final class ReplayScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        if (session.loading()) cover(context, session); // behind the controls
         context.fill(left(), height - 54, left() + panelWidth(), height - 2, 0xC0140A22);
     }
 
@@ -77,9 +79,17 @@ final class ReplayScreen extends Screen {
         if (session.skipped() > 0) {
             context.drawTextWithShadow(textRenderer, "Skipped: " + session.skipped(), x, height - 64, 0xFFFBBF24);
         }
-        if (session.loading()) {
-            context.drawTextWithShadow(textRenderer, "Loading...", x + w - 52, height - 49, 0xFFC4B5FD);
-        }
+
+    }
+
+    /** Hides the world while it is being rebuilt. */
+    static void cover(DrawContext context, ReplaySession session) {
+        MinecraftClient game = MinecraftClient.getInstance();
+        int w = game.getWindow().getScaledWidth();
+        int h = game.getWindow().getScaledHeight();
+        context.fill(0, 0, w, h, 0xFF0C0614);
+        context.drawCenteredTextWithShadow(game.textRenderer,
+                "Seeking... " + session.progress() + "%", w / 2, h / 2 - 4, 0xFFC4B5FD);
     }
 
     private static String time(int millis) {

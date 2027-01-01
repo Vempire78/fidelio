@@ -44,3 +44,7 @@ camera view, open inventories and the cursor. Older recordings play as before.
 New recordings keep the state behind Minecraft's own animations (swing, item use, attack
 cooldown, pose, sneak, sprint, swim, body and head turn, block breaking). Replay speed now
 changes the game's tick rate, so animations follow it; pause freezes them.
+
+## 0.10.0
+Seeking hides the world and shows progress, without replaying old sounds and effects.
+One recorded position per tick, view bobbing, and vanilla inventory and chest textures.

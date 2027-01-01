@@ -5,12 +5,16 @@ import io.netty.buffer.Unpooled;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.input.Input;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.ingame.InventoryScreen;
+import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.option.Perspective;
 import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.Hand;
 import net.minecraft.util.PlayerInput;
 import net.minecraft.util.math.BlockPos;
@@ -38,6 +42,11 @@ public final class ViewReplay {
     private Hand swing;
     private int cursorX;
     private int cursorY;
+    // The cursor glides between the last two ticks instead of jumping.
+    private int fromX;
+    private int fromY;
+    private int toX;
+    private int toY;
     private boolean failed;
     private AnimState anim;
     private boolean freshAnim;
@@ -108,8 +117,13 @@ public final class ViewReplay {
         if (player == null || client.world == null || client.interactionManager == null) return;
         try {
             while (!itemChanges.isEmpty()) decodeItems(client, itemChanges.poll());
+            boolean opened = gui == null;
             if (guiData != null && guiData[0] != 0) gui = decodeGui(client, guiData);
             guiData = null;
+            fromX = opened ? cursorX : toX;
+            fromY = opened ? cursorY : toY;
+            toX = cursorX;
+            toY = cursorY;
             PlayerInventory inventory = player.getInventory();
             for (int i = 0; i < items.length; i++) {
                 if (items[i] != null && !ItemStack.areEqual(inventory.getStack(i), items[i])) {
@@ -221,39 +235,80 @@ public final class ViewReplay {
         return new Gui(width, height, title, slots, ItemStack.OPTIONAL_PACKET_CODEC.decode(in));
     }
 
-    /** A plain inventory panel with the recorded slot positions, items and cursor. */
-    public void draw(DrawContext context) {
+    /** The open inventory, with Minecraft's own textures where the screen type has one. */
+    public void draw(DrawContext context, float tickDelta) {
         if (gui == null) return;
         MinecraftClient client = MinecraftClient.getInstance();
-        int left = (client.getWindow().getScaledWidth() - gui.width()) / 2;
-        int top = (client.getWindow().getScaledHeight() - gui.height()) / 2;
-        context.fill(left, top, left + gui.width(), top + gui.height(), 0xF0C6C6C6);
-        context.drawBorder(left, top, gui.width(), gui.height(), 0xFF000000);
-        context.drawText(client.textRenderer, gui.title(), left + 8, top + 5, 0xFF404040, false);
+        int screenWidth = client.getWindow().getScaledWidth();
+        int screenHeight = client.getWindow().getScaledHeight();
+        int left = (screenWidth - gui.width()) / 2;
+        int top = (screenHeight - gui.height()) / 2;
+        int mouseX = left + Math.round(fromX + (toX - fromX) * tickDelta);
+        int mouseY = top + Math.round(fromY + (toY - fromY) * tickDelta);
+        context.fill(0, 0, screenWidth, screenHeight, 0x90101010);
+
+        int rows = (gui.height() - 114) / 18;
+        boolean player = gui.width() == 176 && gui.height() == 166 && gui.slots().size() == 46;
+        boolean chest = gui.width() == 176 && (gui.height() - 114) % 18 == 0 && rows >= 1 && rows <= 6
+                && gui.slots().size() == rows * 9 + 36;
+        if (player) {
+            texture(context, "textures/gui/container/inventory.png", left, top, 0, 176, 166);
+            context.drawText(client.textRenderer, gui.title(), left + 97, top + 8, 0xFF404040, false);
+            if (client.player != null) {
+                InventoryScreen.drawEntity(context, left + 26, top + 8, left + 75, top + 78, 30, 0.0625f,
+                        mouseX, mouseY, client.player);
+            }
+        } else if (chest) {
+            texture(context, "textures/gui/container/generic_54.png", left, top, 0, 176, rows * 18 + 17);
+            texture(context, "textures/gui/container/generic_54.png", left, top + rows * 18 + 17, 126, 176, 96);
+            context.drawText(client.textRenderer, gui.title(), left + 8, top + 6, 0xFF404040, false);
+            context.drawText(client.textRenderer, Text.translatable("container.inventory"),
+                    left + 8, top + gui.height() - 94, 0xFF404040, false);
+        } else {
+            context.fill(left, top, left + gui.width(), top + gui.height(), 0xFFC6C6C6);
+            context.drawBorder(left, top, gui.width(), gui.height(), 0xFF000000);
+            context.drawText(client.textRenderer, gui.title(), left + 8, top + 6, 0xFF404040, false);
+        }
+
+        ItemStack hovered = ItemStack.EMPTY;
         for (Item slot : gui.slots()) {
             int x = left + slot.x();
             int y = top + slot.y();
-            context.fill(x - 1, y - 1, x + 17, y + 17, 0xFF8B8B8B);
-            boolean hovered = cursorX >= slot.x() && cursorX < slot.x() + 16
-                    && cursorY >= slot.y() && cursorY < slot.y() + 16;
+            if (!player && !chest) { // a sunken slot like vanilla's
+                context.fill(x - 1, y - 1, x + 17, y + 17, 0xFFFFFFFF);
+                context.fill(x - 1, y - 1, x + 16, y + 16, 0xFF373737);
+                context.fill(x, y, x + 16, y + 16, 0xFF8B8B8B);
+            }
             context.drawItem(slot.stack(), x, y);
             context.drawStackOverlay(client.textRenderer, slot.stack(), x, y);
-            if (hovered) context.fill(x, y, x + 16, y + 16, 0x60FFFFFF);
+            if (mouseX >= x - 1 && mouseX < x + 17 && mouseY >= y - 1 && mouseY < y + 17) {
+                context.fill(x, y, x + 16, y + 16, 0x80FFFFFF);
+                hovered = slot.stack();
+            }
         }
-        int x = left + cursorX;
-        int y = top + cursorY;
+        if (gui.carried().isEmpty() && !hovered.isEmpty()) {
+            context.drawItemTooltip(client.textRenderer, hovered, mouseX, mouseY);
+        }
+
         context.getMatrices().push();
-        context.getMatrices().translate(0, 0, 300); // above the slot items
+        context.getMatrices().translate(0, 0, 500); // above items and tooltips
         if (!gui.carried().isEmpty()) {
-            context.drawItem(gui.carried(), x - 8, y - 8);
-            context.drawStackOverlay(client.textRenderer, gui.carried(), x - 8, y - 8);
+            context.drawItem(gui.carried(), mouseX - 8, mouseY - 8);
+            context.drawStackOverlay(client.textRenderer, gui.carried(), mouseX - 8, mouseY - 8);
         }
         context.getMatrices().translate(0, 0, 100);
         for (int row = 0; row < 9; row++) { // arrow pointer
             int length = row < 7 ? row + 1 : 3;
-            context.fill(x, y + row, x + length + 1, y + row + 1, 0xFF000000);
-            if (length > 1) context.fill(x + 1, y + row, x + length, y + row + 1, 0xFFFFFFFF);
+            context.fill(mouseX, mouseY + row, mouseX + length + 1, mouseY + row + 1, 0xFF000000);
+            if (length > 1) {
+                context.fill(mouseX + 1, mouseY + row, mouseX + length, mouseY + row + 1, 0xFFFFFFFF);
+            }
         }
         context.getMatrices().pop();
+    }
+
+    private static void texture(DrawContext context, String path, int x, int y, int v, int width, int height) {
+        context.drawTexture(RenderLayer::getGuiTextured, Identifier.ofVanilla(path), x, y, 0f, v,
+                width, height, 256, 256);
     }
 }

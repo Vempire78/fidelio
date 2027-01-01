@@ -19,6 +19,12 @@ import net.minecraft.network.DisconnectionInfo;
 import net.minecraft.network.listener.PacketListener;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.s2c.play.BundleS2CPacket;
+import net.minecraft.network.packet.s2c.play.ExplosionS2CPacket;
+import net.minecraft.network.packet.s2c.play.ParticleS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlaySoundFromEntityS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlaySoundS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.WorldEventS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameJoinS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerRespawnS2CPacket;
 import net.minecraft.network.ClientConnection;
@@ -41,6 +47,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 
 /**
  * Replays recorded packets through Minecraft's own network code, on a connection that
@@ -49,6 +56,7 @@ import java.nio.file.Path;
 public final class ReplaySession {
     private static final Logger LOG = LoggerFactory.getLogger("Fidelio");
     private static final long BUDGET_NANOS = 25_000_000L;
+    private static final long SEEK_BUDGET_NANOS = 40_000_000L;
 
     private final MinecraftClient client = MinecraftClient.getInstance();
     private final Path file;
@@ -58,6 +66,11 @@ public final class ReplaySession {
     private EmbeddedChannel channel;
     private ReplayCursor cursor;
     private byte[] position;
+    // One recorded position is used per tick, which repeats the original movement evenly.
+    private final ArrayDeque<byte[]> positions = new ArrayDeque<>();
+    private boolean seeking = true;
+    private double lastX;
+    private double lastZ;
     private boolean jump = true;
     private boolean catchingUp = true;
     private int pendingSeek = -1;
@@ -75,7 +88,8 @@ public final class ReplaySession {
 
         @Override
         public void position(byte[] data) {
-            position = data;
+            if (seeking) positions.clear(); // only where we end up matters
+            positions.add(data);
         }
 
         @Override
@@ -96,7 +110,14 @@ public final class ReplaySession {
 
     /** True while the world is still being rebuilt up to the chosen time. */
     public boolean loading() {
-        return catchingUp || pendingSeek >= 0;
+        return seeking || pendingSeek >= 0;
+    }
+
+    /** How far the current seek has got, from 0 to 100. */
+    public int progress() {
+        if (cursor == null || pendingSeek >= 0) return 0;
+        int goal = Math.max(1, index.toRaw(clock.position()));
+        return (int) Math.max(0, Math.min(100, cursor.lastTime() * 100L / goal));
     }
 
     /** Packets that failed and were left out. */
@@ -149,25 +170,33 @@ public final class ReplaySession {
             boolean rewind = index.toRaw(wanted) < cursor.lastTime();
             clock.seek(wanted);
             catchingUp = true;
+            seeking = true;
             jump = true;
             if (rewind) {
                 // The world cannot run backwards, so it is rebuilt from the beginning.
                 close();
                 client.disconnect(new ReplayScreen(this));
                 position = null;
+                positions.clear();
                 open();
             }
         }
         long now = System.nanoTime();
         // One tick is 50 ms of the replay; the tick rate itself follows the chosen speed.
         if (!catchingUp) clock.step(50);
-        catchingUp = !cursor.advance(index.toRaw(clock.position()), now + BUDGET_NANOS, target);
+        long budget = seeking ? SEEK_BUDGET_NANOS : BUDGET_NANOS;
+        catchingUp = !cursor.advance(index.toRaw(clock.position()), now + budget, target);
         channel.runPendingTasks();
         channel.checkException();
         if (failure != null) throw new IllegalStateException(failure);
         if (!channel.isOpen()) throw new IllegalStateException("Connection closed after " + lastPacket);
-        applyCamera();
-        view.apply(client, catchingUp);
+        if (seeking && !catchingUp) {
+            seeking = false;
+            jump = true;
+            client.inGameHud.clearTitle();
+        }
+        if (!seeking) applyCamera();
+        view.apply(client, seeking);
     }
 
     private void applyCamera() {
@@ -178,6 +207,13 @@ public final class ReplaySession {
         }
         if (!view.animated()) client.player.getAbilities().flying = true;
         client.player.setVelocity(0, 0, 0);
+        if (jump) {
+            if (!positions.isEmpty()) position = positions.peekLast();
+            positions.clear();
+        } else {
+            while (positions.size() > 4) positions.poll(); // do not fall behind
+            if (!positions.isEmpty()) position = positions.poll();
+        }
         if (position == null) return;
         ByteBuffer data = ByteBuffer.wrap(position);
         double x = data.getDouble();
@@ -198,7 +234,20 @@ public final class ReplaySession {
         if (jump || far) {
             client.player.resetPosition();
             jump = false;
+        } else if (view.animated()) {
+            bob(x - lastX, z - lastZ);
         }
+        lastX = x;
+        lastZ = z;
+    }
+
+    /** Vanilla sways the view by how far the player walked; a placed player must be told. */
+    private void bob(double dx, double dz) {
+        float moved = (float) Math.sqrt(dx * dx + dz * dz);
+        float stride = client.player.isOnGround() && !client.player.isSwimming() ? Math.min(0.1f, moved) : 0;
+        client.player.strideDistance = client.player.lastStrideDistance
+                + (stride - client.player.lastStrideDistance) * 0.4f;
+        client.player.distanceMoved = client.player.lastDistanceMoved + moved * 0.6f;
     }
 
     /** Releases the file and connection. The caller leaves the world. */
@@ -259,6 +308,12 @@ public final class ReplaySession {
                 || packet instanceof ServerTransferS2CPacket || packet instanceof OpenScreenS2CPacket
                 || packet instanceof OpenHorseScreenS2CPacket || packet instanceof OpenWrittenBookS2CPacket
                 || packet instanceof SignEditorOpenS2CPacket || packet instanceof DeathMessageS2CPacket) {
+            return;
+        }
+        // Effects that already happened must not all burst out while seeking.
+        if (seeking && (packet instanceof PlaySoundS2CPacket || packet instanceof PlaySoundFromEntityS2CPacket
+                || packet instanceof ParticleS2CPacket || packet instanceof WorldEventS2CPacket
+                || packet instanceof ExplosionS2CPacket || packet instanceof TitleS2CPacket)) {
             return;
         }
         lastPacket = String.valueOf(packet.getPacketType());

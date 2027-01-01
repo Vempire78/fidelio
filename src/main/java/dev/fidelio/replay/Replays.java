@@ -49,10 +49,17 @@ public final class Replays {
         return animates(entity) && !session.view().updatingLimbs();
     }
 
+    /** True while the world is hidden because a seek is in progress. */
+    public static boolean seeking() {
+        return session != null && session.loading();
+    }
+
     public static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(Replays::tick);
         HudRenderCallback.EVENT.register((context, tickCounter) -> {
-            if (session != null) session.view().draw(context);
+            if (session == null) return;
+            if (session.loading()) ReplayScreen.cover(context, session);
+            else session.view().draw(context, tickCounter.getTickProgress(false));
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             if (session != null) session.close();

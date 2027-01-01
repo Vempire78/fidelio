@@ -2,6 +2,6 @@
   "required": true,
   "package": "dev.fidelio.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["ClientConnectionAccessor", "LoginHandlerAccessor", "HandledScreenAccessor", "MinecraftClientMixin", "LivingEntityAccessor", "InteractionManagerAccessor", "LivingEntityMixin", "PlayerEntityMixin"],
+  "client": ["ClientConnectionAccessor", "LoginHandlerAccessor", "HandledScreenAccessor", "MinecraftClientMixin", "LivingEntityAccessor", "InteractionManagerAccessor", "LivingEntityMixin", "PlayerEntityMixin", "GameRendererMixin"],
   "injectors": { "defaultRequire": 1 }
 }
