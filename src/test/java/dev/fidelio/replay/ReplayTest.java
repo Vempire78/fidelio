@@ -85,6 +85,13 @@ public final class ReplayTest {
         stepped.step(50);
         check(stepped.position() == 50, "a tick is 50 ms at any speed");
 
+        try (RecordingWriter writer = library.create("1.21.5", 770)) {
+            for (int i = 0; i < 640; i++) writer.write(i < 320 ? 0 : i, Recorder.PACKET, new byte[]{1});
+            file = writer.finish(639);
+        }
+        ReplayIndex long640 = ReplayIndex.scan(file);
+        check(long640.framesUntil(0) == 384 && long640.framesUntil(639) == 640, "progress counts frames");
+
         PlaybackClock clock = new PlaybackClock(10_000);
         clock.advance(1_000);
         clock.nextSpeed(1);

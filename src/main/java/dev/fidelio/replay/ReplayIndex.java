@@ -14,6 +14,9 @@ public final class ReplayIndex {
     record Gap(int from, int to) {}
 
     public final int protocol;
+    private static final int STEP = 64;
+    private int[] stepTimes = new int[0]; // capture time of every 64th frame
+    private int frames;
     /** False for recordings made before the player's view was captured. */
     public final boolean hasView;
     private final int start;
@@ -37,8 +40,15 @@ public final class ReplayIndex {
             int pausedAt = -1;
             int end = 0;
             boolean view = false;
+            int[] times = new int[64];
+            int frames = 0;
             for (RecordingReader.Frame frame = reader.next(); frame != null; frame = reader.next()) {
                 end = frame.timeMs();
+                if (++frames % STEP == 0) {
+                    int slot = frames / STEP - 1;
+                    if (slot == times.length) times = java.util.Arrays.copyOf(times, slot * 2);
+                    times[slot] = end;
+                }
                 switch (frame.type()) {
                     case RecordingReader.START -> {
                         marked = end;
@@ -61,8 +71,18 @@ public final class ReplayIndex {
             }
             if (pausedAt >= 0) gaps.add(new Gap(pausedAt, end));
             // Nothing can be seen before the player first exists.
-            return new ReplayIndex(reader.protocol, view, Math.max(marked, firstPosition), end, gaps);
+            ReplayIndex index = new ReplayIndex(reader.protocol, view, Math.max(marked, firstPosition), end, gaps);
+            index.frames = frames;
+            index.stepTimes = java.util.Arrays.copyOf(times, frames / STEP);
+            return index;
         }
+    }
+
+    /** Roughly how many frames lie up to a capture time; used for the progress bar. */
+    public int framesUntil(int raw) {
+        int count = 0;
+        while (count < stepTimes.length && stepTimes[count] <= raw) count++;
+        return Math.max(1, Math.min(frames, (count + 1) * STEP));
     }
 
     public int duration() {

@@ -52,3 +52,7 @@ One recorded position per tick, view bobbing, and vanilla inventory and chest te
 ## 0.11.0
 If Record is pressed after joining, the saved file now starts at that moment. Earlier data
 is reduced to what rebuilds the world. Applies to Minecraft 1.21.5 recordings saved from now on.
+
+## 0.12.0
+Player bar moved to the top, hides itself while playing and returns on a tap. Camera button
+(Auto, 1st, 3rd, Front). Seek progress now moves.

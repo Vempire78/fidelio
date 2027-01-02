@@ -1,18 +1,26 @@
 package dev.fidelio.replay;
 
+import dev.fidelio.config.FidelioConfig;
+import dev.fidelio.ui.Theme;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
 import java.util.Locale;
 
-/** Playback controls along the bottom of the screen. The world stays visible. */
+/**
+ * The player bar, at the top so the hotbar and health stay visible. It fades out of the way
+ * while playing; a tap brings it back.
+ */
 final class ReplayScreen extends Screen {
+    private static final int BUTTONS = 7;
+    private static final int BAR_Y = 4;
+    private static final int BAR_H = 46;
+    private static final long IDLE_MILLIS = 3_000;
+
     private final ReplaySession session;
-    private ButtonWidget play;
-    private ButtonWidget speed;
+    private long lastTouch = System.currentTimeMillis();
     private boolean dragging;
     private double dragPart;
 
@@ -22,64 +30,83 @@ final class ReplayScreen extends Screen {
     }
 
     private int panelWidth() {
-        return Math.min(420, width - 12);
+        return Math.min(360, width - 12);
     }
 
     private int left() {
         return (width - panelWidth()) / 2;
     }
 
-    @Override
-    protected void init() {
-        int step = (panelWidth() - 8) / 6;
-        int x = left() + 4;
-        int y = height - 26;
-        play = add("Pause", x, y, step, () -> session.clock().togglePause());
-        add("-10s", x + step, y, step, () -> session.seek(session.clock().position() - 10_000));
-        add("+10s", x + 2 * step, y, step, () -> session.seek(session.clock().position() + 10_000));
-        speed = add("1x", x + 3 * step, y, step, () -> session.clock().nextSpeed(1));
-        add("Hide", x + 4 * step, y, step, Replays::hideControls);
-        add("Stop", x + 5 * step, y, step, Replays::stop);
-        tick();
+    private boolean shown() {
+        return dragging || session.loading() || session.clock().paused()
+                || System.currentTimeMillis() - lastTouch < IDLE_MILLIS;
     }
 
-    private ButtonWidget add(String label, int x, int y, int step, Runnable action) {
-        return addDrawableChild(ButtonWidget.builder(Text.literal(label), b -> {
-            action.run();
-            setFocused(null);
-        }).dimensions(x, y, step - 2, 20).build());
+    private void touch() {
+        lastTouch = System.currentTimeMillis();
     }
 
-    @Override
-    public void tick() {
-        play.setMessage(Text.literal(session.clock().paused() ? "Play" : "Pause"));
-        float value = session.clock().speed();
-        speed.setMessage(Text.literal((value == (int) value ? Integer.toString((int) value) : Float.toString(value)) + "x"));
+    private String label(int button) {
+        PlaybackClock clock = session.clock();
+        return switch (button) {
+            case 0 -> clock.paused() ? "Play" : "Pause";
+            case 1 -> "-10s";
+            case 2 -> "+10s";
+            case 3 -> (clock.speed() == (int) clock.speed()
+                    ? Integer.toString((int) clock.speed()) : Float.toString(clock.speed())) + "x";
+            case 4 -> session.view().cameraName();
+            case 5 -> "Hide";
+            default -> "Stop";
+        };
+    }
+
+    private void press(int button) {
+        PlaybackClock clock = session.clock();
+        switch (button) {
+            case 0 -> clock.togglePause();
+            case 1 -> session.seek(clock.position() - 10_000);
+            case 2 -> session.seek(clock.position() + 10_000);
+            case 3 -> clock.nextSpeed(1);
+            case 4 -> session.view().nextCamera();
+            case 5 -> Replays.hideControls();
+            default -> Replays.stop();
+        }
     }
 
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        if (session.loading()) cover(context, session); // behind the controls
-        context.fill(left(), height - 54, left() + panelWidth(), height - 2, 0xC0140A22);
+        if (session.loading()) cover(context, session); // never blur or darken the replay
     }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        tick(); // no ticks happen while paused, so the labels are refreshed here too
         super.render(context, mouseX, mouseY, delta);
+        if (!shown()) return;
         PlaybackClock clock = session.clock();
-        int x = left() + 8;
-        int w = panelWidth() - 16;
-        int shown = dragging ? (int) (dragPart * clock.duration()) : clock.position();
-        int filled = clock.duration() == 0 ? 0 : (int) ((long) w * shown / clock.duration());
-        context.fill(x, height - 36, x + w, height - 32, 0xFF4B4459);
-        context.fill(x, height - 36, x + filled, height - 32, 0xFF8B5CF6);
-        context.fill(x + filled - 2, height - 39, x + filled + 2, height - 29, 0xFFFFFFFF);
-        context.drawTextWithShadow(textRenderer, time(shown) + " / " + time(clock.duration()), x, height - 49, 0xFFFFFFFF);
-        if (session.skipped() > 0) {
-            context.drawTextWithShadow(textRenderer, "Skipped: " + session.skipped(), x, height - 64, 0xFFFBBF24);
-        }
+        FidelioConfig config = Replays.config();
+        int accent = Theme.accent(config);
+        int left = left();
+        Theme.round(context, left, BAR_Y, panelWidth(), BAR_H, Theme.background(config));
 
+        int x = left + 8;
+        int w = panelWidth() - 16;
+        int now = dragging ? (int) (dragPart * clock.duration()) : clock.position();
+        int filled = clock.duration() == 0 ? 0 : (int) ((long) w * now / clock.duration());
+        context.drawTextWithShadow(textRenderer, time(now), x, BAR_Y + 5, 0xFFFFFFFF);
+        String total = time(clock.duration());
+        context.drawTextWithShadow(textRenderer, total, x + w - textRenderer.getWidth(total), BAR_Y + 5, 0xFFB8A9CC);
+        context.fill(x, BAR_Y + 18, x + w, BAR_Y + 21, 0xFF4B4459);
+        context.fill(x, BAR_Y + 18, x + filled, BAR_Y + 21, accent);
+        Theme.round(context, x + filled - 3, BAR_Y + 15, 7, 9, 0xFFFFFFFF);
+
+        int step = (panelWidth() - 8) / BUTTONS;
+        for (int i = 0; i < BUTTONS; i++) {
+            int bx = left + 4 + i * step;
+            boolean hover = mouseX >= bx && mouseX < bx + step - 2 && mouseY >= BAR_Y + 27 && mouseY < BAR_Y + 43;
+            Theme.round(context, bx, BAR_Y + 27, step - 2, 16,
+                    hover || i == 0 ? 0xC0000000 | accent & 0xFFFFFF : 0x40FFFFFF);
+            context.drawCenteredTextWithShadow(textRenderer, label(i), bx + (step - 2) / 2, BAR_Y + 31, 0xFFFFFFFF);
+        }
     }
 
     /** Hides the world while it is being rebuilt. */
@@ -88,8 +115,12 @@ final class ReplayScreen extends Screen {
         int w = game.getWindow().getScaledWidth();
         int h = game.getWindow().getScaledHeight();
         context.fill(0, 0, w, h, 0xFF0C0614);
-        context.drawCenteredTextWithShadow(game.textRenderer,
-                "Seeking... " + session.progress() + "%", w / 2, h / 2 - 4, 0xFFC4B5FD);
+        int percent = session.progress();
+        context.drawCenteredTextWithShadow(game.textRenderer, "Preparing replay  " + percent + "%",
+                w / 2, h / 2 - 14, 0xFFE9D5FF);
+        context.fill(w / 2 - 80, h / 2, w / 2 + 80, h / 2 + 4, 0xFF4B4459);
+        context.fill(w / 2 - 80, h / 2, w / 2 - 80 + 160 * percent / 100, h / 2 + 4,
+                Theme.accent(Replays.config()));
     }
 
     private static String time(int millis) {
@@ -102,40 +133,50 @@ final class ReplayScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && mouseY >= height - 42 && mouseY < height - 27
-                && mouseX >= left() && mouseX < left() + panelWidth()) {
+        boolean wasShown = shown();
+        touch();
+        if (button != 0 || !wasShown) return true; // the first tap only shows the bar
+        if (mouseX < left() || mouseX >= left() + panelWidth()) return true;
+        if (mouseY >= BAR_Y + 12 && mouseY < BAR_Y + 26) {
             dragging = true;
             drag(mouseX);
-            return true;
+        } else if (mouseY >= BAR_Y + 27 && mouseY < BAR_Y + 44) {
+            int index = (int) (mouseX - left() - 4) / ((panelWidth() - 8) / BUTTONS);
+            if (index >= 0 && index < BUTTONS) press(index);
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return true;
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        if (dragging) {
-            drag(mouseX);
-            return true;
-        }
-        return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+        if (!dragging) return false;
+        touch();
+        drag(mouseX);
+        return true;
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (dragging) {
-            dragging = false;
-            session.seek((int) (dragPart * session.clock().duration()));
-            return true;
-        }
-        return super.mouseReleased(mouseX, mouseY, button);
+        if (!dragging) return false;
+        dragging = false;
+        touch();
+        session.seek((int) (dragPart * session.clock().duration()));
+        return true;
     }
 
-    /** Space plays or pauses; left and right skip five seconds. */
+    @Override
+    public void mouseMoved(double mouseX, double mouseY) {
+        if (mouseY < BAR_Y + BAR_H + 10) touch();
+    }
+
+    /** Space plays or pauses, left and right skip five seconds, V changes the camera. */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        touch();
         if (keyCode == 32) session.clock().togglePause();
         else if (keyCode == 263) session.seek(session.clock().position() - 5_000);
         else if (keyCode == 262) session.seek(session.clock().position() + 5_000);
+        else if (keyCode == 86) session.view().nextCamera();
         else return super.keyPressed(keyCode, scanCode, modifiers);
         return true;
     }

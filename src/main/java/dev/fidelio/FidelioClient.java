@@ -54,7 +54,7 @@ public final class FidelioClient implements ClientModInitializer {
             library.recoverSessions();
             recorder = new Recorder(library);
             PauseControls.register(recorder, config);
-            Replays.register();
+            Replays.register(config);
             TitleButton.register(library, config);
         } catch (IOException e) {
             LOG.error("Could not open the recordings folder", e);

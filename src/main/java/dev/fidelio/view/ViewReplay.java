@@ -80,6 +80,24 @@ public final class ViewReplay {
         return updatingLimbs;
     }
 
+    private static final String[] CAMERAS = {"Auto", "1st", "3rd", "Front"};
+    private int camera; // 0 follows the recording
+
+    public String cameraName() {
+        return CAMERAS[camera];
+    }
+
+    /** Applied at once, so it also works while paused. */
+    public void nextCamera() {
+        camera = (camera + 1) % CAMERAS.length;
+        MinecraftClient.getInstance().options.setPerspective(wantedPerspective());
+    }
+
+    private Perspective wantedPerspective() {
+        if (camera > 0) return Perspective.values()[camera - 1];
+        return state != null ? Perspective.values()[state[3]] : viewerPerspective;
+    }
+
     public void restore() {
         MinecraftClient client = MinecraftClient.getInstance();
         client.options.hudHidden = viewerHud;
@@ -131,6 +149,8 @@ public final class ViewReplay {
                 }
             }
             if (state != null) applyState(client, player);
+            Perspective wanted = wantedPerspective();
+            if (client.options.getPerspective() != wanted) client.options.setPerspective(wanted);
             if (anim != null) animate(client, player, catchingUp);
             else if (swing != null && !catchingUp) player.swingHand(swing);
             swing = null;
@@ -145,8 +165,6 @@ public final class ViewReplay {
         if (client.interactionManager.getCurrentGameMode() != mode) client.interactionManager.setGameMode(mode);
         player.getInventory().setSelectedSlot(state[1]);
         client.options.hudHidden = (state[2] & ViewFrames.HUD_HIDDEN) != 0;
-        Perspective perspective = Perspective.values()[state[3]];
-        if (client.options.getPerspective() != perspective) client.options.setPerspective(perspective);
         boolean using = (state[2] & ViewFrames.USING_ITEM) != 0;
         if (anim != null) return; // item use comes from the animation data
         if (using && !player.isUsingItem()) {

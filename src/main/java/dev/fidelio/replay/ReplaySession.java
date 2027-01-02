@@ -116,8 +116,8 @@ public final class ReplaySession {
     /** How far the current seek has got, from 0 to 100. */
     public int progress() {
         if (cursor == null || pendingSeek >= 0) return 0;
-        int goal = Math.max(1, index.toRaw(clock.position()));
-        return (int) Math.max(0, Math.min(100, cursor.lastTime() * 100L / goal));
+        int goal = index.framesUntil(index.toRaw(clock.position()));
+        return (int) Math.min(100, cursor.framesRead() * 100L / goal);
     }
 
     /** Packets that failed and were left out. */

@@ -19,6 +19,7 @@ final class ReplayCursor implements AutoCloseable {
     private final PacketDecompressor decompressor = new PacketDecompressor();
     private RecordingReader.Frame next;
     private int last = -1;
+    private int handed;
 
     ReplayCursor(Path file) throws IOException {
         reader = new RecordingReader(file);
@@ -30,6 +31,10 @@ final class ReplayCursor implements AutoCloseable {
         return last;
     }
 
+    int framesRead() {
+        return handed;
+    }
+
     /** Returns false if the time budget ran out first; call again to continue. */
     boolean advance(int time, long deadlineNanos, Target target) throws Exception {
         int count = 0;
@@ -37,6 +42,7 @@ final class ReplayCursor implements AutoCloseable {
             RecordingReader.Frame frame = next;
             next = reader.next();
             last = frame.timeMs();
+            handed++;
             if (frame.type() == Recorder.PACKET) {
                 byte[] packet = decompressor.decode(frame.payload());
                 if (packet != null) target.packet(packet);
