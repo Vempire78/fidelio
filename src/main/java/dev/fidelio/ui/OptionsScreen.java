@@ -1,6 +1,7 @@
 package dev.fidelio.ui;
 
 import dev.fidelio.config.FidelioConfig;
+import dev.fidelio.export.ExportProbe;
 import dev.fidelio.storage.RecordingLibrary;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.DrawContext;
@@ -18,6 +19,9 @@ import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 
 public final class OptionsScreen extends Screen {
+    // Kept between screen openings, because the test runs on its own thread.
+    private static volatile String exportStatus = "Makes a 1 second 480p MP4 and times it.";
+    private static volatile boolean exporting;
     private static final int NAV = 86;
     private static final int TOP = 30;
     private static final int ROW = 46;
@@ -158,7 +162,49 @@ public final class OptionsScreen extends Screen {
                     count = "unknown";
                 }
                 rows.add(new Row(Kind.INFO, "Recordings: " + count, "Stored in fidelio/recordings."));
-                rows.add(new Row(Kind.INFO, "Not built yet", "Replay editor and MP4 video export."));
+                rows.add(new Row(Kind.INFO, "Not built yet", "Replay editor and replay video export."));
+                Row test = new Row(Kind.ACTION, "Export test", exportStatus);
+                test.names = new String[]{"Run"};
+                test.action = this::runExportTest;
+                rows.add(test);
+            }
+        }
+    }
+
+    private void runExportTest() {
+        if (exporting) return;
+        exporting = true;
+        exportStatus = "Encoding... please wait.";
+        buildRows();
+        java.nio.file.Path target = client.runDirectory.toPath().resolve("fidelio/exports/export-test.mp4");
+        Thread worker = new Thread(() -> {
+            try {
+                ExportProbe.Result result = ExportProbe.run(target, frame ->
+                        exportStatus = "Frame " + frame + " of " + ExportProbe.FRAMES);
+                exportStatus = String.format(java.util.Locale.ROOT, "OK: %.1f s, %.1f frames/s. fidelio/exports",
+                        result.millis() / 1000.0, result.framesPerSecond());
+                org.slf4j.LoggerFactory.getLogger("Fidelio").info("Export test: {}", exportStatus);
+            } catch (Throwable e) { // also out of memory, which must be reported
+                exportStatus = "Failed: " + e.getClass().getSimpleName();
+                org.slf4j.LoggerFactory.getLogger("Fidelio").error("Export test failed", e);
+            } finally {
+                exporting = false;
+            }
+        }, "Fidelio export test");
+        worker.setPriority(Thread.NORM_PRIORITY - 1);
+        worker.start();
+    }
+
+    /** Shows the newest progress of a running test. */
+    @Override
+    public void tick() {
+        if (!CATEGORIES[category].equals("About")) return;
+        for (Row row : rows) {
+            if (row.label.equals("Export test") && !row.help.equals(exportStatus)) {
+                int keep = focus;
+                buildRows();
+                focus = keep;
+                return;
             }
         }
     }
@@ -240,7 +286,8 @@ public final class OptionsScreen extends Screen {
             }
             case CHOICE, ACTION -> {
                 Theme.round(context, cx, cy, 64, 18, 0xC0000000 | accent & 0xFFFFFF);
-                String text = row.kind == Kind.ACTION ? "Open" : row.names[row.get.getAsInt()];
+                String text = row.kind == Kind.ACTION ? row.names != null ? row.names[0] : "Open"
+                        : row.names[row.get.getAsInt()];
                 context.drawCenteredTextWithShadow(textRenderer, text, cx + 32, cy + 5, 0xFFFFFFFF);
             }
             case SLIDER -> {

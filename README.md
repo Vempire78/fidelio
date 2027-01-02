@@ -60,3 +60,7 @@ Player bar moved to the top, hides itself while playing and returns on a tap. Ca
 ## 0.13.0
 Seeking and starting skip chunks, entities and effects that are gone again before the chosen
 time, and spend more of each tick loading.
+
+## 0.14.0
+Options > About > Export test encodes a short MP4 to check that export works on the device.
+It uses JCodec (FreeBSD licence, https://github.com/jcodec/jcodec). Replays cannot be exported yet.
