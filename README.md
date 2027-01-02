@@ -48,3 +48,7 @@ changes the game's tick rate, so animations follow it; pause freezes them.
 ## 0.10.0
 Seeking hides the world and shows progress, without replaying old sounds and effects.
 One recorded position per tick, view bobbing, and vanilla inventory and chest textures.
+
+## 0.11.0
+If Record is pressed after joining, the saved file now starts at that moment. Earlier data
+is reduced to what rebuilds the world. Applies to Minecraft 1.21.5 recordings saved from now on.

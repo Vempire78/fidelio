@@ -5,6 +5,7 @@ import dev.fidelio.storage.RecordingFiles;
 import dev.fidelio.storage.RecordingLibrary;
 import dev.fidelio.storage.RecordingReader;
 import dev.fidelio.storage.RecordingWriter;
+import dev.fidelio.storage.SetupTrimmer;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -114,6 +115,7 @@ public final class Recorder {
         saving = new Thread(() -> {
             try {
                 RecordingFiles.save(snapshot, target, duration, since);
+                trim(target);
                 saved(target, null, null);
             } catch (IOException e) {
                 saved(target, e, kept);
@@ -133,6 +135,15 @@ public final class Recorder {
         message = "Fidelio: save failed (" + error.getMessage() + ")";
         if (writer != null && recorded == null) { // keep the recording so it can be retried
             recorded = kept;
+        }
+    }
+
+    /** Cuts the history before Record. The untrimmed file stays if anything goes wrong. */
+    private static void trim(Path file) {
+        try {
+            SetupTrimmer.trim(file);
+        } catch (IOException | RuntimeException e) {
+            System.err.println("Fidelio: could not trim " + file.getFileName() + ": " + e);
         }
     }
 
@@ -177,6 +188,7 @@ public final class Recorder {
             target = library.freeTarget();
             try {
                 RecordingFiles.save(writer.snapshot(), target, recorded.elapsedMillis(), recordedSince);
+                trim(target);
             } catch (IOException e) {
                 message = "Fidelio: save failed (" + e.getMessage() + ")";
                 return null;
@@ -207,6 +219,7 @@ public final class Recorder {
             if (recorded != null) {
                 Path target = library.freeTarget();
                 writer.finishAs(target, recorded.elapsedMillis(), recordedSince);
+                trim(target);
                 message = "Fidelio: saved " + target.getFileName();
             } else {
                 writer.delete();

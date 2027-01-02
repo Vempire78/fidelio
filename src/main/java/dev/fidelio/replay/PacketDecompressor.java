@@ -9,7 +9,7 @@ import java.util.zip.Inflater;
  * Recorded packets keep the server's compression. Frames before the "set compression"
  * login packet are plain; every later frame is: uncompressed size (0 = plain), data.
  */
-final class PacketDecompressor implements AutoCloseable {
+public final class PacketDecompressor implements AutoCloseable {
     private static final int MAX = 16 * 1024 * 1024;
     private static final int LOGIN_SUCCESS = 2;
     private static final int LOGIN_COMPRESSION = 3;
@@ -19,7 +19,7 @@ final class PacketDecompressor implements AutoCloseable {
     private boolean loggedIn;
 
     /** Returns the packet, or null for the compression packet itself (playback must skip it). */
-    byte[] decode(byte[] frame) throws IOException {
+    public byte[] decode(byte[] frame) throws IOException {
         if (frame.length == 0) throw new IOException("Empty packet");
         if (!compressed) {
             if (!loggedIn) {

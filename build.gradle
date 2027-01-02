@@ -51,3 +51,9 @@ tasks.register('replayTest', JavaExec) {
     mainClass = 'dev.fidelio.replay.ReplayTest'
 }
 check.dependsOn 'replayTest'
+
+tasks.register('trimTest', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.fidelio.storage.TrimTest'
+}
+check.dependsOn 'trimTest'
