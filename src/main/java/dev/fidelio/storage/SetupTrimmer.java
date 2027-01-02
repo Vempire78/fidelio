@@ -24,16 +24,16 @@ public final class SetupTrimmer {
     private static final int PROTOCOL = 770;
 
     // Effects and messages that mean nothing afterwards. Player chat is kept: it is numbered.
-    private static final Set<Integer> PAST = Set.of(2, 5, 7, 14, 25, 32, 36, 40, 41, 80,
+    public static final Set<Integer> PAST = Set.of(2, 5, 7, 14, 25, 32, 36, 40, 41, 80,
             105, 107, 109, 110, 112, 114, 117);
     // Belong to one world, so a later join makes them useless.
-    private static final Set<Integer> WORLD = Set.of(1, 2, 6, 8, 13, 31, 39, 42, 46, 47, 48, 49,
+    public static final Set<Integer> WORLD = Set.of(1, 2, 6, 8, 13, 31, 39, 42, 46, 47, 48, 49,
             71, 76, 77, 92, 93, 94, 95, 100, 118, 124, 125);
     // Start with the number of one entity.
-    private static final Set<Integer> ENTITY = Set.of(1, 2, 31, 46, 47, 48, 49, 71, 76, 92, 94,
+    public static final Set<Integer> ENTITY = Set.of(1, 2, 31, 46, 47, 48, 49, 71, 76, 92, 94,
             95, 118, 124, 125);
 
-    private static final int BLOCK = 8, UNLOAD = 33, CHUNK = 39, LIGHT = 42, JOIN = 43,
+    public static final int BLOCK = 8, UNLOAD = 33, CHUNK = 39, LIGHT = 42, JOIN = 43,
             REMOVE = 70, SECTION = 77, RECONFIGURE = 111;
 
     /** What was learned about the time before Record. */
@@ -152,6 +152,12 @@ public final class SetupTrimmer {
         if (ENTITY.contains(id)) {
             return index >= plan.entityRemoved.getOrDefault(number(in), -1);
         }
+        Long chunk = chunkOf(id, in);
+        return chunk == null || index >= plan.chunkReplaced.getOrDefault(chunk, -1);
+    }
+
+    /** Which chunk a chunk, light or block packet belongs to, or null for other packets. */
+    public static Long chunkOf(int id, ByteBuffer in) {
         Long chunk = null;
         if (id == CHUNK) chunk = chunk(in.getInt(), in.getInt());
         else if (id == LIGHT) chunk = chunk(number(in), number(in));
@@ -162,7 +168,7 @@ public final class SetupTrimmer {
             long at = in.getLong();
             chunk = chunk((int) (at >> 42), (int) (at << 22 >> 42));
         }
-        return chunk == null || index >= plan.chunkReplaced.getOrDefault(chunk, -1);
+        return chunk;
     }
 
     private static int footerDuration(Path file) throws IOException {
@@ -172,16 +178,16 @@ public final class SetupTrimmer {
         }
     }
 
-    private static long chunk(int x, int z) {
+    public static long chunk(int x, int z) {
         return (long) x << 32 | z & 0xFFFFFFFFL;
     }
 
-    private static long unloaded(ByteBuffer in) {
+    public static long unloaded(ByteBuffer in) {
         int z = in.getInt();
         return chunk(in.getInt(), z);
     }
 
-    private static int number(ByteBuffer in) {
+    public static int number(ByteBuffer in) {
         int result = 0;
         for (int shift = 0; shift < 35; shift += 7) {
             byte next = in.get();

@@ -19,6 +19,7 @@ final class ReplayCursor implements AutoCloseable {
     private final PacketDecompressor decompressor = new PacketDecompressor();
     private RecordingReader.Frame next;
     private int last = -1;
+    private ReplayIndex skipping;
     private int handed;
 
     ReplayCursor(Path file) throws IOException {
@@ -29,6 +30,11 @@ final class ReplayCursor implements AutoCloseable {
     /** Capture time of the newest frame handed out. */
     int lastTime() {
         return last;
+    }
+
+    /** While seeking: leave out what will be gone again before the seek ends. */
+    void skip(ReplayIndex index) {
+        skipping = index;
     }
 
     int framesRead() {
@@ -43,7 +49,9 @@ final class ReplayCursor implements AutoCloseable {
             next = reader.next();
             last = frame.timeMs();
             handed++;
-            if (frame.type() == Recorder.PACKET) {
+            if (skipping != null && skipping.obsolete(handed - 1, time)) {
+                // not needed
+            } else if (frame.type() == Recorder.PACKET) {
                 byte[] packet = decompressor.decode(frame.payload());
                 if (packet != null) target.packet(packet);
             } else if (frame.type() == Recorder.SELF_POSITION && frame.payload().length == 32) {

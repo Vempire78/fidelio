@@ -17,6 +17,7 @@ public final class ReplayIndex {
     private static final int STEP = 64;
     private int[] stepTimes = new int[0]; // capture time of every 64th frame
     private int frames;
+    private PacketSkips skips = new PacketSkips();
     /** False for recordings made before the player's view was captured. */
     public final boolean hasView;
     private final int start;
@@ -42,8 +43,12 @@ public final class ReplayIndex {
             boolean view = false;
             int[] times = new int[64];
             int frames = 0;
+            PacketSkips skips = new PacketSkips();
             for (RecordingReader.Frame frame = reader.next(); frame != null; frame = reader.next()) {
                 end = frame.timeMs();
+                if (frame.type() == Recorder.PACKET && reader.protocol == PacketSkips.PROTOCOL) {
+                    skips.look(frames, end, frame.payload()); // frames is this frame's index
+                }
                 if (++frames % STEP == 0) {
                     int slot = frames / STEP - 1;
                     if (slot == times.length) times = java.util.Arrays.copyOf(times, slot * 2);
@@ -73,6 +78,8 @@ public final class ReplayIndex {
             // Nothing can be seen before the player first exists.
             ReplayIndex index = new ReplayIndex(reader.protocol, view, Math.max(marked, firstPosition), end, gaps);
             index.frames = frames;
+            index.skips = skips;
+            skips.close();
             index.stepTimes = java.util.Arrays.copyOf(times, frames / STEP);
             return index;
         }
@@ -83,6 +90,11 @@ public final class ReplayIndex {
         int count = 0;
         while (count < stepTimes.length && stepTimes[count] <= raw) count++;
         return Math.max(1, Math.min(frames, (count + 1) * STEP));
+    }
+
+    /** True if this frame no longer matters once playback has reached the goal. */
+    boolean obsolete(int frame, int goal) {
+        return skips.obsolete(frame, goal);
     }
 
     public int duration() {

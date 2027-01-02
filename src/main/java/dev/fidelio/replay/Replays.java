@@ -35,7 +35,9 @@ public final class Replays {
 
     /** Length of one client tick: longer for slow motion, endless while paused. */
     public static float tickMillis(float normal) {
-        if (session == null || session.loading()) return normal;
+        if (session == null) return normal;
+        // Fewer world ticks while seeking leaves more time for loading.
+        if (session.loading()) return 100;
         Screen screen = MinecraftClient.getInstance().currentScreen;
         if (session.clock().paused() && (screen == null || screen instanceof ReplayScreen)) return 1.0e9f;
         return normal / session.clock().speed();

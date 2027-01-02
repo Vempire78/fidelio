@@ -56,7 +56,7 @@ import java.util.ArrayDeque;
 public final class ReplaySession {
     private static final Logger LOG = LoggerFactory.getLogger("Fidelio");
     private static final long BUDGET_NANOS = 25_000_000L;
-    private static final long SEEK_BUDGET_NANOS = 40_000_000L;
+    private static final long SEEK_BUDGET_NANOS = 80_000_000L;
 
     private final MinecraftClient client = MinecraftClient.getInstance();
     private final Path file;
@@ -74,6 +74,7 @@ public final class ReplaySession {
     private boolean jump = true;
     private boolean catchingUp = true;
     private int pendingSeek = -1;
+    private int horizon; // the furthest goal that packets were skipped for
     private String lastPacket = "the start";
     private String failure;
     private int skipped;
@@ -138,6 +139,7 @@ public final class ReplaySession {
         failure = null;
         skipped = 0;
         view.reset();
+        horizon = 0;
         cursor = new ReplayCursor(file);
         ClientConnection connection = new ClientConnection(NetworkSide.CLIENTBOUND);
         channel = new EmbeddedChannel(new ChannelInitializer<Channel>() {
@@ -167,7 +169,7 @@ public final class ReplaySession {
         if (pendingSeek >= 0) {
             int wanted = pendingSeek;
             pendingSeek = -1;
-            boolean rewind = index.toRaw(wanted) < cursor.lastTime();
+            boolean rewind = index.toRaw(wanted) < Math.max(cursor.lastTime(), horizon);
             clock.seek(wanted);
             catchingUp = true;
             seeking = true;
@@ -185,6 +187,8 @@ public final class ReplaySession {
         // One tick is 50 ms of the replay; the tick rate itself follows the chosen speed.
         if (!catchingUp) clock.step(50);
         long budget = seeking ? SEEK_BUDGET_NANOS : BUDGET_NANOS;
+        cursor.skip(seeking ? index : null);
+        if (seeking) horizon = index.toRaw(clock.position());
         catchingUp = !cursor.advance(index.toRaw(clock.position()), now + budget, target);
         channel.runPendingTasks();
         channel.checkException();

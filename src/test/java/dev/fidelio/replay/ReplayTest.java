@@ -92,6 +92,18 @@ public final class ReplayTest {
         ReplayIndex long640 = ReplayIndex.scan(file);
         check(long640.framesUntil(0) == 384 && long640.framesUntil(639) == 640, "progress counts frames");
 
+        try (RecordingWriter writer = library.create("1.21.5", 770)) {
+            byte[][] packets = {{2}, {3}, {43}, chunk(1), chunk(1), chunk(2), unload(2),
+                    {1, 7}, {70, 1, 7}, {1, 7}};
+            for (int i = 0; i < packets.length; i++) writer.write(i * 100, Recorder.PACKET, packets[i]);
+            file = writer.finish(900);
+        }
+        ReplayIndex skips = ReplayIndex.scan(file);
+        check(skips.obsolete(3, 900) && !skips.obsolete(4, 900), "replaced chunk skipped");
+        check(!skips.obsolete(3, 350), "kept when the seek stops before it is replaced");
+        check(skips.obsolete(5, 900) && skips.obsolete(7, 900) && !skips.obsolete(9, 900),
+                "unloaded chunk and removed entity skipped");
+
         PlaybackClock clock = new PlaybackClock(10_000);
         clock.advance(1_000);
         clock.nextSpeed(1);
@@ -107,7 +119,28 @@ public final class ReplayTest {
         check(clock.position() == 0 && !clock.paused(), "play again");
 
         if (args.length > 0) {
+            long began = System.nanoTime();
             ReplayIndex real = ReplayIndex.scan(Path.of(args[0]));
+            System.out.println("scan " + (System.nanoTime() - began) / 1_000_000 + " ms");
+            for (int goal : new int[]{real.toRaw(0), real.toRaw(real.duration())}) {
+                long[] kept = {0, 0, 0};
+                for (int mode = 0; mode < 2; mode++) {
+                    int slot = mode;
+                    try (ReplayCursor cursor = new ReplayCursor(Path.of(args[0]))) {
+                        cursor.skip(mode == 1 ? real : null);
+                        cursor.advance(goal, Long.MAX_VALUE, new ReplayCursor.Target() {
+                            public void packet(byte[] packet) {
+                                kept[slot] += packet.length;
+                                if (slot == 0 && packet[0] == 39) kept[2]++;
+                            }
+
+                            public void position(byte[] data) { }
+                        });
+                    }
+                }
+                System.out.println("seek to " + goal + " ms: " + kept[0] + " -> " + kept[1]
+                        + " bytes to apply, " + kept[2] + " chunk packets in total");
+            }
             int[] count = {0};
             long[] bytes = {0};
             try (ReplayCursor cursor = new ReplayCursor(Path.of(args[0]))) {
@@ -122,6 +155,14 @@ public final class ReplayTest {
             }
             System.out.println("real file: " + real.duration() + " ms, " + count[0] + " packets, " + bytes[0] + " bytes");
         }
+    }
+
+    private static byte[] chunk(int x) {
+        return java.nio.ByteBuffer.allocate(9).put((byte) 39).putInt(x).putInt(0).array();
+    }
+
+    private static byte[] unload(int x) {
+        return java.nio.ByteBuffer.allocate(9).put((byte) 33).putInt(0).putInt(x).array();
     }
 
     private static byte[] compressed(byte[] data) throws IOException {

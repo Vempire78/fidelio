@@ -56,3 +56,7 @@ is reduced to what rebuilds the world. Applies to Minecraft 1.21.5 recordings sa
 ## 0.12.0
 Player bar moved to the top, hides itself while playing and returns on a tap. Camera button
 (Auto, 1st, 3rd, Front). Seek progress now moves.
+
+## 0.13.0
+Seeking and starting skip chunks, entities and effects that are gone again before the chosen
+time, and spend more of each tick loading.
